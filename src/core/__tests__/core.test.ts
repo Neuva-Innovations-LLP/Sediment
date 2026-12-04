@@ -4,7 +4,13 @@
 
 import { DAY_MS, HOUR_MS } from '@/core/constants';
 import { createId } from '@/core/ids';
-import { createAutoTitle, formatDuration, formatRelativeAge, getTimeOfDayName } from '@/core/labels';
+import {
+  createAutoTitle,
+  formatDuration,
+  formatRelativeAge,
+  getTimeOfDayName,
+  getTitleFromFileName,
+} from '@/core/labels';
 import { createSeededRandom } from '@/core/random';
 
 describe('createId', () => {
@@ -65,5 +71,12 @@ describe('labels', () => {
   it('formats durations as m:ss', () => {
     expect(formatDuration(14200)).toBe('0:14');
     expect(formatDuration(75000)).toBe('1:15');
+  });
+});
+
+describe('getTitleFromFileName', () => {
+  it('drops the extension and falls back when empty', () => {
+    expect(getTitleFromFileName('Riff idea 3.m4a')).toBe('Riff idea 3');
+    expect(getTitleFromFileName('.m4a')).toBe('Imported recording');
   });
 });

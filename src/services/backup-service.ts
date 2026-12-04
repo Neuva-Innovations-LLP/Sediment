@@ -1,0 +1,134 @@
+/**
+ * services/backup-service.ts
+ *
+ * Export and restore of the open-format backup ZIP (see backup-format.ts).
+ *
+ * Export goes to the folder the user picked once (e.g. a Google Drive / iCloud
+ * Drive / Syncthing folder: their sync app moves it, Sediment never touches the
+ * network), or to the system share sheet when no folder is set.
+ *
+ * Restore MERGES: ideas already on the phone (same id) are kept as they are,
+ * only missing ones are added. Nothing on the phone is ever overwritten.
+ *
+ * Known limit (MVP): the whole ZIP is built in memory. Fine for hundreds of
+ * memos; a streaming writer is planned for very large archives.
+ */
+
+import Constants from 'expo-constants';
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { getAllFragmentsAsync, getFragmentAsync, insertFragmentAsync } from '@/data/fragment-repository';
+import { getAllImpressionsAsync, insertImpressionAsync } from '@/data/impression-repository';
+import { fragmentToRow, impressionToRow, rowToFragment, rowToImpression } from '@/data/row-mappers';
+import { getSettingsAsync, setSettingAsync } from '@/data/settings-repository';
+
+import { readAudioBytesAsync, writeAudioBytes } from './audio-storage';
+import { createBackupFileName, packBackup, unpackBackup } from './backup-format';
+
+/** Where an export ended up. */
+export type ExportResult = { destination: 'folder'; fileName: string } | { destination: 'share_sheet'; fileName: string };
+
+/** What a restore did. */
+export interface RestoreResult {
+  addedCount: number;
+  skippedCount: number;
+}
+
+/** Builds the backup ZIP and saves or shares it. Records the backup time on success. */
+export async function exportBackupAsync(database: SQLiteDatabase): Promise<ExportResult> {
+  const exportedAt = Date.now();
+  const fragments = await getAllFragmentsAsync(database);
+  const impressions = await getAllImpressionsAsync(database);
+
+  const audioBytesByFragmentId = new Map<string, Uint8Array>();
+  for (const fragment of fragments) {
+    if (!fragment.audioPath) continue;
+    const audioBytes = await readAudioBytesAsync(fragment.audioPath);
+    if (audioBytes) audioBytesByFragmentId.set(fragment.id, audioBytes);
+  }
+
+  const zipBytes = packBackup({
+    fragmentRows: fragments.map(fragmentToRow),
+    impressionRows: impressions.map(impressionToRow),
+    audioBytesByFragmentId,
+    appVersion: Constants.expoConfig?.version ?? 'unknown',
+    exportedAt,
+  });
+  const fileName = createBackupFileName(exportedAt);
+
+  const settings = await getSettingsAsync(database);
+  let exportResult: ExportResult;
+  if (settings.backupFolderUri) {
+    // Write straight into the user's chosen folder.
+    const backupFile = new Directory(settings.backupFolderUri).createFile(fileName, 'application/zip');
+    backupFile.write(zipBytes);
+    exportResult = { destination: 'folder', fileName };
+  } else {
+    // No folder chosen: write to cache and let the user pick where it goes.
+    const cacheFile = new File(Paths.cache, fileName);
+    cacheFile.create({ overwrite: true });
+    cacheFile.write(zipBytes);
+    await Sharing.shareAsync(cacheFile.uri, { mimeType: 'application/zip', dialogTitle: 'Save your Sediment backup' });
+    exportResult = { destination: 'share_sheet', fileName };
+  }
+
+  await setSettingAsync(database, 'lastBackupAt', exportedAt);
+  return exportResult;
+}
+
+/** Lets the user pick a folder that future backups are written to. Returns its URI, or null if cancelled. */
+export async function chooseBackupFolderAsync(database: SQLiteDatabase): Promise<string | null> {
+  try {
+    const pickedDirectory = await Directory.pickDirectoryAsync();
+    await setSettingAsync(database, 'backupFolderUri', pickedDirectory.uri);
+    return pickedDirectory.uri;
+  } catch {
+    // The picker throws when the user cancels.
+    return null;
+  }
+}
+
+/** Forgets the chosen backup folder (exports go back to the share sheet). */
+export async function clearBackupFolderAsync(database: SQLiteDatabase): Promise<void> {
+  await setSettingAsync(database, 'backupFolderUri', null);
+}
+
+/**
+ * Asks the user for a backup ZIP and merges it into the app.
+ * Returns null if the user cancelled the picker.
+ * @throws BackupFormatError if the file isn't a valid backup.
+ */
+export async function restoreBackupAsync(database: SQLiteDatabase): Promise<RestoreResult | null> {
+  const pickResult = await File.pickFileAsync({ mimeTypes: ['application/zip', 'application/octet-stream'] });
+  if (pickResult.canceled) return null;
+
+  const backupContents = unpackBackup(await pickResult.result.bytes());
+
+  let addedCount = 0;
+  let skippedCount = 0;
+  await database.withTransactionAsync(async () => {
+    for (const fragmentRow of backupContents.fragmentRows) {
+      const existingFragment = await getFragmentAsync(database, fragmentRow.id);
+      if (existingFragment) {
+        skippedCount += 1;
+        continue;
+      }
+      const restoredFragment = rowToFragment(fragmentRow);
+      const audioBytes = backupContents.audioBytesByFragmentId.get(fragmentRow.id);
+      // Re-derive the path on this phone; never trust a path from a file.
+      restoredFragment.audioPath = audioBytes ? writeAudioBytes(audioBytes, fragmentRow.id) : null;
+      await insertFragmentAsync(database, restoredFragment);
+      addedCount += 1;
+    }
+    for (const impressionRow of backupContents.impressionRows) {
+      // OR IGNORE: impressions already present (or for skipped fragments' history) are left as they are.
+      // Impressions whose fragment is missing would break the foreign key, so skip them.
+      if (!(await getFragmentAsync(database, impressionRow.fragment_id))) continue;
+      await insertImpressionAsync(database, rowToImpression(impressionRow), true);
+    }
+  });
+
+  return { addedCount, skippedCount };
+}

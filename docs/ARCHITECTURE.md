@@ -39,13 +39,19 @@ Import rule: a layer may only import from layers **below** it.
 |---|---|---|
 | Constants | `src/core/constants.ts` | Every tunable product number (layer ages, interval ladder, workbench size) |
 | Types | `src/core/types.ts` | `Fragment`, `Impression`, decisions, states |
+| Labels | `src/core/labels.ts` | Auto titles, relative ages, durations, import titles |
+| Ids / random | `src/core/ids.ts`, `src/core/random.ts` | ULIDs; seedable randomness |
 | Sink engine | `src/engines/sink-engine.ts` | Which layer a fragment is in; layer counts |
 | Resurface engine | `src/engines/resurface-engine.ts` | Eligibility, scoring, weighted pick, effect of each decision |
-| Database | `src/data/database.ts` | Opens SQLite, runs migrations |
-| Repositories | `src/data/*-repository.ts` | All SQL; snake_case rows ⇄ camelCase types |
-| Audio storage | `src/services/audio-storage.ts` | Fragment folders and audio files |
-| Tide notifications | `src/services/tide-notifications.ts` | Daily local notification |
-| Backup | `src/services/backup-service.ts` | ZIP export/restore |
+| Database | `src/data/database.ts`, `src/data/migrations.ts` | Opens SQLite, runs versioned migrations |
+| Repositories | `src/data/*-repository.ts`, `src/data/row-mappers.ts` | All SQL; snake_case rows ⇄ camelCase types |
+| Audio storage | `src/services/audio-storage.ts` | Fragment folders and audio files (relative paths) |
+| Fragment service | `src/services/fragment-service.ts` | Capture, resurface session, decisions, release/restore, purge |
+| Tide notifications | `src/services/tide-notifications.ts` | Daily local notification + tap routing |
+| Backup | `src/services/backup-format.ts`, `src/services/backup-service.ts` | Open ZIP format (pure) + export to folder/share sheet + merge restore |
+| Import | `src/services/import-service.ts` | Import old recordings with their original dates |
+| Hooks | `src/hooks/use-focus-data.ts`, `src/hooks/use-now.ts` | Reload on focus; clock read once per screen |
+| UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, player, sink column, fragment row |
 
 (The table is updated as modules land; see DEVLOG for when.)
 
@@ -63,5 +69,5 @@ Import rule: a layer may only import from layers **below** it.
 
 | Platform | Mechanism |
 |---|---|
-| Android | `plugins/with-no-internet.js` removes `INTERNET` from release manifests (`SEDIMENT_RELEASE=1`) |
+| Android | `plugins/with-no-internet.js` removes `INTERNET` + `ACCESS_NETWORK_STATE` from release manifests (`SEDIMENT_RELEASE=1`); `app.json` blocks overlay and legacy storage permissions; expo-audio background services are off |
 | All | `src/__tests__/no-network.test.ts` fails if network APIs appear in `src/` |

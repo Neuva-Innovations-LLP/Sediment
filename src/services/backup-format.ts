@@ -1,0 +1,139 @@
+/**
+ * services/backup-format.ts
+ *
+ * The backup ZIP format, as pure functions (no files, no database) so it can be
+ * unit-tested. The format is deliberately open: people can unzip it and use
+ * their ideas without the app.
+ *
+ *   sediment-backup-2026-12-04-0930.zip
+ *   ├── manifest.json                 format id + version, counts, export time
+ *   ├── db.json                       { fragments: FragmentRow[], impressions: ImpressionRow[] }
+ *   └── fragments/<fragmentId>/
+ *       ├── original.m4a              the recording (if any)
+ *       └── lyric.md                  title + text (if any), human-readable
+ *
+ * Rows use the same snake_case shape as the database. `audio_path` stays
+ * relative, so a backup restores correctly on a different phone.
+ */
+
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+
+import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME, ORIGINAL_AUDIO_FILE_NAME } from '@/core/constants';
+import type { FragmentRow, ImpressionRow } from '@/data/row-mappers';
+
+/** Identifies a Sediment backup (so random ZIPs are rejected with a clear message). */
+export const BACKUP_FORMAT_ID = 'sediment-backup';
+
+/** Contents of manifest.json. */
+export interface BackupManifest {
+  format: typeof BACKUP_FORMAT_ID;
+  formatVersion: number;
+  appVersion: string;
+  exportedAt: number;
+  fragmentCount: number;
+  impressionCount: number;
+}
+
+/** Everything a backup contains, in memory. */
+export interface BackupContents {
+  manifest: BackupManifest;
+  fragmentRows: FragmentRow[];
+  impressionRows: ImpressionRow[];
+  /** Audio bytes by fragment id. */
+  audioBytesByFragmentId: Map<string, Uint8Array>;
+}
+
+/** Why a file could not be read as a backup. */
+export class BackupFormatError extends Error {}
+
+/** Builds the backup file name for a moment, e.g. "sediment-backup-2026-12-04-0930.zip". */
+export function createBackupFileName(exportedAt: number): string {
+  const date = new Date(exportedAt);
+  const twoDigits = (value: number) => value.toString().padStart(2, '0');
+  return (
+    `${BACKUP_FORMAT_ID}-${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}` +
+    `-${twoDigits(date.getHours())}${twoDigits(date.getMinutes())}.zip`
+  );
+}
+
+/** Human-readable markdown for a fragment's text, or null if it has none. */
+export function createLyricMarkdown(fragmentRow: FragmentRow): string | null {
+  if (!fragmentRow.body) return null;
+  return `# ${fragmentRow.title ?? 'Untitled'}\n\n${fragmentRow.body}\n`;
+}
+
+/** Packs backup contents into ZIP bytes. */
+export function packBackup(contents: Omit<BackupContents, 'manifest'> & { appVersion: string; exportedAt: number }): Uint8Array {
+  const manifest: BackupManifest = {
+    format: BACKUP_FORMAT_ID,
+    formatVersion: BACKUP_FORMAT_VERSION,
+    appVersion: contents.appVersion,
+    exportedAt: contents.exportedAt,
+    fragmentCount: contents.fragmentRows.length,
+    impressionCount: contents.impressionRows.length,
+  };
+
+  const zipEntries: Zippable = {
+    'manifest.json': strToU8(JSON.stringify(manifest, null, 2)),
+    'db.json': strToU8(JSON.stringify({ fragments: contents.fragmentRows, impressions: contents.impressionRows }, null, 2)),
+  };
+
+  for (const fragmentRow of contents.fragmentRows) {
+    const folderPath = `fragments/${fragmentRow.id}`;
+    const audioBytes = contents.audioBytesByFragmentId.get(fragmentRow.id);
+    // m4a is already compressed: store it as-is (level 0) to save time and battery.
+    if (audioBytes) zipEntries[`${folderPath}/${ORIGINAL_AUDIO_FILE_NAME}`] = [audioBytes, { level: 0 }];
+    const lyricMarkdown = createLyricMarkdown(fragmentRow);
+    if (lyricMarkdown) zipEntries[`${folderPath}/${LYRIC_FILE_NAME}`] = strToU8(lyricMarkdown);
+  }
+
+  return zipSync(zipEntries, { level: 6 });
+}
+
+/**
+ * Reads ZIP bytes back into backup contents, validating the format.
+ * @throws BackupFormatError when the file isn't a usable Sediment backup.
+ */
+export function unpackBackup(zipBytes: Uint8Array): BackupContents {
+  let zipEntries: Record<string, Uint8Array>;
+  try {
+    zipEntries = unzipSync(zipBytes);
+  } catch {
+    throw new BackupFormatError('This file is not a ZIP archive.');
+  }
+
+  const manifestBytes = zipEntries['manifest.json'];
+  const databaseBytes = zipEntries['db.json'];
+  if (!manifestBytes || !databaseBytes) {
+    throw new BackupFormatError('This ZIP is not a Sediment backup.');
+  }
+
+  const manifest = parseJson<BackupManifest>(manifestBytes);
+  if (manifest.format !== BACKUP_FORMAT_ID) {
+    throw new BackupFormatError('This ZIP is not a Sediment backup.');
+  }
+  if (manifest.formatVersion > BACKUP_FORMAT_VERSION) {
+    throw new BackupFormatError('This backup was made by a newer version of Sediment. Please update the app first.');
+  }
+
+  const databaseJson = parseJson<{ fragments?: FragmentRow[]; impressions?: ImpressionRow[] }>(databaseBytes);
+  const fragmentRows = databaseJson.fragments ?? [];
+  const impressionRows = databaseJson.impressions ?? [];
+
+  const audioBytesByFragmentId = new Map<string, Uint8Array>();
+  for (const fragmentRow of fragmentRows) {
+    const audioBytes = zipEntries[`fragments/${fragmentRow.id}/${ORIGINAL_AUDIO_FILE_NAME}`];
+    if (audioBytes) audioBytesByFragmentId.set(fragmentRow.id, audioBytes);
+  }
+
+  return { manifest, fragmentRows, impressionRows, audioBytesByFragmentId };
+}
+
+/** Parses UTF-8 JSON bytes, turning syntax errors into BackupFormatError. */
+function parseJson<Value>(jsonBytes: Uint8Array): Value {
+  try {
+    return JSON.parse(strFromU8(jsonBytes)) as Value;
+  } catch {
+    throw new BackupFormatError('The backup is damaged and could not be read.');
+  }
+}

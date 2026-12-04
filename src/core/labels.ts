@@ -60,6 +60,12 @@ export function formatCaptureMoment(timestampMs: number): string {
   return `${monthNames[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()} · ${hour12}:${minutes} ${meridiem}`;
 }
 
+/** Title for an imported recording from its file name: "Riff idea 3.m4a" → "Riff idea 3". */
+export function getTitleFromFileName(fileName: string): string {
+  const withoutExtension = fileName.replace(/\.[^.]+$/, '');
+  return withoutExtension.trim() || 'Imported recording';
+}
+
 /** "1 day" / "3 days". */
 function pluralize(count: number, unitName: string): string {
   return `${count} ${unitName}${count === 1 ? '' : 's'}`;

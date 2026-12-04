@@ -18,13 +18,15 @@ import {
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
 import { discardTemporaryRecording } from '@/services/audio-storage';
+import { getSettingsAsync } from '@/data/settings-repository';
 import { createAudioFragmentAsync, createTextFragmentAsync } from '@/services/fragment-service';
+import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
@@ -114,6 +116,7 @@ function AudioCapture() {
     try {
       await createAudioFragmentAsync(database, recordedUri, recordedDurationMs, noteText);
       isSettledRef.current = true;
+      void scheduleTideAfterCaptureAsync(database);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch {
@@ -188,6 +191,19 @@ function normalizeMeterLevel(meteringDb: number | undefined): number {
   return Math.min(1, Math.max(0, (meteringDb + 60) / 60));
 }
 
+/**
+ * After a capture is the natural moment to (re)arm the daily Tide: the user now has
+ * something that can resurface, so the notification-permission prompt makes sense.
+ * Failures are ignored: capture must never fail because of notifications.
+ */
+async function scheduleTideAfterCaptureAsync(database: SQLiteDatabase): Promise<void> {
+  try {
+    await syncTideScheduleAsync(await getSettingsAsync(database));
+  } catch {
+    // Notifications are optional; the idea is already saved.
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Text capture
 // ---------------------------------------------------------------------------
@@ -202,6 +218,7 @@ function TextCapture() {
     if (!canSave) return;
     setIsSaving(true);
     await createTextFragmentAsync(database, bodyText);
+    void scheduleTideAfterCaptureAsync(database);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.back();
   };

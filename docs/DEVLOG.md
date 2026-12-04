@@ -145,3 +145,40 @@
 - Iteration 5: Settings screen, daily Tide notification, ZIP backup/restore, audio import, released-ideas list.
 
 ---
+
+## 2026-12-04 · Entry 006 · Iteration 5: Tide notifications, backup/restore, import, settings
+
+**What was done**
+- `src/services/tide-notifications.ts`: daily **local** notification (expo-notifications `DAILY` trigger, fixed identifier so rescheduling replaces it, Android channel "Daily Tide"). Notification handler shows a banner without sound. `syncTideScheduleAsync(settings)` makes the schedule match the settings. The fragment is picked when the user taps, not when the notification is scheduled.
+- Root layout: tapping the Tide notification opens `/resurface?mode=tide`, both while running and from a cold start (`getLastNotificationResponse`, then cleared so it doesn't re-open).
+- The Tide is first armed **after the first capture** (a meaningful moment to ask for notification permission). Failures never block saving an idea.
+- `src/services/backup-format.ts` (pure, tested): open ZIP format: `manifest.json` (format id, version, counts), `db.json` (snake_case rows), `fragments/<id>/original.m4a` (stored uncompressed, already AAC) and `fragments/<id>/lyric.md` (human-readable). Validation with clear messages: not a ZIP / not a Sediment backup / newer format / damaged.
+- `src/services/backup-service.ts`: export to the user's chosen folder (`Directory.pickDirectoryAsync`, i.e. Android SAF / iOS Files) or to the share sheet when no folder is chosen; records `lastBackupAt`. Restore **merges**: existing ideas (same id) are left untouched, only missing ones are added; audio paths are re-derived on this phone; impressions without a fragment are skipped.
+- `src/services/import-service.ts`: import one or more audio files; each keeps its original creation/modification date, so old memos land in the Abyss and can resurface on day one. The file name becomes the title.
+- `src/app/settings.tsx`: Daily Tide switch + time (−/+ 30 min), backup now / choose folder / use share sheet / restore, import recordings, Released list (tap to restore), and a plain-language **privacy receipt**.
+- Moved `getTitleFromFileName` to `core/labels.ts` (pure, tested).
+- Tests: `src/services/__tests__/backup-format.test.ts` (round trip, rejections, markdown, file names) + import-title test.
+- **Android permissions tightened** (found by inspecting the generated manifest with `npx expo config --type introspect`):
+  - expo-audio `enableBackgroundPlayback: false`, `enableBackgroundRecording: false` (drops FOREGROUND_SERVICE* and the background services; the mic is only used while the capture screen is open).
+  - `android.blockedPermissions`: SYSTEM_ALERT_WINDOW, READ/WRITE_EXTERNAL_STORAGE (file access goes through system pickers).
+  - Verified `SEDIMENT_RELEASE=1` marks INTERNET and ACCESS_NETWORK_STATE with `tools:node="remove"`.
+- Removed the iteration-1 `PlaceholderScreen` (no longer used).
+- `docs/ARCHITECTURE.md` module table brought up to date.
+
+**Decisions**
+- Lint: `import/namespace` falsely reported `Notifications.AndroidImportance` as missing (it exists at runtime). Used a named import instead of disabling the rule.
+- Backups are built in memory (MVP limit, documented in the service header).
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 6 suites / 60 tests passing.
+- `npx expo export --platform android` bundles successfully (2.9 MB Hermes bytecode), so every import resolves.
+- **Not yet run on a phone or emulator.** Recording, playback, notifications, folder backup and restore need a hands-on test (development build recommended, since folder picking and notifications behave differently in Expo Go).
+
+**Next (iteration 6 ideas)**
+- Hands-on device test pass; fix what it finds.
+- Playback preview on the capture review step.
+- Read real durations for imported files.
+- Combine/linking UI; "Emergency search" behind one tap; scheduled auto-backup.
+- Then v1.0 features from the plan: hum → notes, labelling keyboard, Collision, Taste Engine v1.
+
+---
