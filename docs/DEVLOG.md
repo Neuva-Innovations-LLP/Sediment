@@ -182,3 +182,12 @@
 - Then v1.0 features from the plan: hum → notes, labelling keyboard, Collision, Taste Engine v1.
 
 ---
+
+## 2026-12-04 · Entry 007 · Correction to Entry 006
+
+- Entry 006 said the `PlaceholderScreen` component was removed. It wasn't: the check used to confirm nothing imported it also matched the file's own header comment, so the delete step was skipped. It is removed in this commit. Nothing imported it, so behaviour is unchanged.
+
+**Checks**
+- `npx tsc --noEmit`, `npx expo lint`, `npx jest` re-run after removal (results in the commit for this entry).
+
+---
