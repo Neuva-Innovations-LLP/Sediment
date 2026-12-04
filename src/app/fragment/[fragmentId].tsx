@@ -39,7 +39,7 @@ import { MusicalDetailsRow, MusicalDetailsSheet } from '@/ui/components/musical-
 import { RecordingsSection } from '@/ui/components/recordings-section';
 import { StemsSection } from '@/ui/components/stems-section';
 import { VideosSection } from '@/ui/components/videos-section';
-import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 /** Plain-language label for each state. */
 const STATE_LABELS: Record<Fragment['state'], string> = {
@@ -151,6 +151,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
             onFirstPlay={() => void touchFragmentAsync(database, fragment.id)}
             hasPracticeControls
             lockScreenTitle={titleText.trim() || fragment.title || 'Idea'}
+            tempoBpm={tempoBpm}
           />
         )}
         {fragment.audioPath && (
@@ -256,8 +257,8 @@ const styles = StyleSheet.create({
   meta: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
   headerAction: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
   inlineAction: { color: COLORS.accent, fontSize: FONT_SIZE.caption },
-  sectionHeading: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600', marginTop: SPACING.md },
-  titleInput: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontWeight: '600', paddingVertical: SPACING.sm },
+  sectionHeading: { ...TYPE.sectionTitle, marginTop: SPACING.md },
+  titleInput: { color: COLORS.textPrimary, fontSize: 28, fontWeight: '800', letterSpacing: -0.6, paddingVertical: SPACING.sm },
   bodyInput: {
     minHeight: 180,
     padding: SPACING.md,

@@ -1,15 +1,18 @@
 /**
  * ui/theme.ts
  *
- * Visual tokens for Sediment: deep-water blues with a warm sand accent
- * (the "sediment" settling at the bottom). Every screen and component takes
- * colours, spacing and type sizes from here; no hard-coded hex values elsewhere.
+ * Visual tokens for Sediment. Every screen and component takes colours,
+ * spacing and type from here; no hard-coded hex values elsewhere.
  *
- * Design direction: a studio notebook, not a startup landing page. Small
- * corner radii, hairline dividers instead of floating cards, left-aligned
- * text, monospace for numbers and musical details (like a tape log), and no
- * emoji or decorative icons. The accent colour is kept for the one action
- * that matters on each screen.
+ * Direction (v2, DEVLOG 017): a dark music player with a warm, physical
+ * character, like studio gear rather than a tech product.
+ * - Near-black backgrounds with warm greys, never blue-purple.
+ * - One signal-orange accent for the primary action on a screen and for
+ *   "now playing". No gradients, glows or emoji.
+ * - Big, tight, bold titles; small uppercase labels; monospace for times,
+ *   tempos and keys, like a tape log.
+ * - Artwork is generated from layered bands of earth colours (the sediment),
+ *   so every idea and playlist has a recognisable cover without images.
  */
 
 import { Platform } from 'react-native';
@@ -18,38 +21,38 @@ import type { SinkLayer } from '@/core/types';
 
 /** Colour palette. */
 export const COLORS = {
-  /** App background: the deepest water. */
-  background: '#07131A',
-  /** Raised cards and sheets. */
-  surface: '#0E2230',
-  /** Slightly lighter surface, for pressed states and inputs. */
-  surfaceRaised: '#163245',
+  /** App background. */
+  background: '#0F0E0D',
+  /** Cards, sheets, the mini-player. */
+  surface: '#1A1917',
+  /** Inputs, pressed states, chips. */
+  surfaceRaised: '#262421',
   /** Hairline borders. */
-  border: '#21455C',
-  /** Primary text. */
-  textPrimary: '#E7F1F5',
-  /** Secondary / supporting text. */
-  textSecondary: '#8FB0BF',
-  /** Muted text and hints. */
-  textMuted: '#5D7F8E',
-  /** Brand accent: warm sand. Used for primary actions. */
-  accent: '#E8C48A',
-  /** Text drawn on top of the accent colour. */
-  onAccent: '#1A1206',
+  border: '#2E2B28',
+  /** Primary text: warm white. */
+  textPrimary: '#F3EFE7',
+  /** Secondary text. */
+  textSecondary: '#ABA59B',
+  /** Hints and captions. */
+  textMuted: '#716C64',
+  /** Signal orange: primary actions and what's playing. */
+  accent: '#FF6A2B',
+  /** Text and icons drawn on the accent. */
+  onAccent: '#170A03',
   /** Recording indicator. */
-  recording: '#E86A5A',
+  recording: '#FF453A',
   /** Rescue action (keep). */
-  rescue: '#7FD1AE',
+  rescue: '#9CCB8E',
   /** Release action (let go). */
-  release: '#C9877A',
+  release: '#D9776A',
 } as const;
 
 /** Background colour of each Sink layer, top (lightest) to bottom (darkest). */
 export const SINK_LAYER_COLORS: Record<SinkLayer, string> = {
-  surface: '#1C4A63',
-  shallows: '#143A50',
-  deep: '#0D2A3B',
-  abyss: '#081C28',
+  surface: '#4A3F33',
+  shallows: '#3A3129',
+  deep: '#2A2420',
+  abyss: '#1D1916',
 };
 
 /** Display names for each Sink layer. */
@@ -59,6 +62,9 @@ export const SINK_LAYER_NAMES: Record<SinkLayer, string> = {
   deep: 'Deep',
   abyss: 'Abyss',
 };
+
+/** Earth tones that generated cover art is drawn from. */
+export const COVER_PALETTE = ['#C9773F', '#8E4A32', '#D8B07A', '#5E6B52', '#3F4A55', '#B8A48C', '#6F3B2E', '#9AA38F', '#2F2A26', '#E3D3B5'] as const;
 
 /** Spacing scale in density-independent pixels. */
 export const SPACING = {
@@ -70,11 +76,11 @@ export const SPACING = {
   xxl: 48,
 } as const;
 
-/** Corner radii. Kept small on purpose: big rounded cards read as generic. */
+/** Corner radii. Small: artwork and cards stay crisp. */
 export const RADIUS = {
   sm: 4,
   md: 8,
-  lg: 12,
+  lg: 14,
   pill: 999,
 } as const;
 
@@ -92,5 +98,18 @@ export const FONT_SIZE = {
   body: 15,
   bodyLarge: 17,
   title: 22,
-  display: 32,
+  display: 34,
 } as const;
+
+/** Shared text styles for headings, so every screen's titles match. */
+export const TYPE = {
+  /** Screen title ("Library"). */
+  screenTitle: { fontSize: FONT_SIZE.display, fontWeight: '800', letterSpacing: -0.8, color: COLORS.textPrimary },
+  /** Section heading ("Playlists"). */
+  sectionTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, color: COLORS.textPrimary },
+  /** Small uppercase label above a group. */
+  label: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: COLORS.textMuted },
+} as const;
+
+/** Height of the bottom tab bar, without the safe-area inset. */
+export const TAB_BAR_HEIGHT = 56;

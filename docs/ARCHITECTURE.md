@@ -14,12 +14,14 @@ This describes how the app is built today. History of how it got here is in [DEV
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ src/app       Screens (Expo Router)                         │
-│               welcome · index (Sink) · capture · resurface  │
-│               workbench · listen · fragment/[fragmentId]    │
-│               stems/[fragmentId] · playlists · settings     │
+│               (tabs): Home · Library · Tools · Settings     │
+│               now-playing · welcome · capture · resurface   │
+│               workbench · fragment/[fragmentId]             │
+│               stems/[fragmentId] · playlists/[playlistId]   │
 ├─────────────────────────────────────────────────────────────┤
 │ src/ui        Theme + reusable components (no data access)  │
-│ src/hooks     React glue: load data on focus, run actions   │
+│ src/hooks     React glue: load on focus, consent, the       │
+│               app-wide music player, looping sounds         │
 ├─────────────────────────────────────────────────────────────┤
 │ src/services  Device side effects                           │
 │               files · audio session · notifications ·       │
@@ -28,7 +30,7 @@ This describes how the app is built today. History of how it got here is in [DEV
 │ src/data      SQLite: migrations + repositories             │
 ├─────────────────────────────────────────────────────────────┤
 │ src/engines   Pure logic: sink, resurfacing, listen queue,  │
-│               stem mix, playlist order                      │
+│               music queue, practice, stem mix, playlists    │
 │ src/core      Types, constants, ids, labels, random         │
 └─────────────────────────────────────────────────────────────┘
           everything runs on the device; no network layer exists
@@ -60,10 +62,14 @@ Import rule: a layer may only import from layers **below** it.
 | Takes | `src/services/take-service.ts`, `src/data/take-repository.ts` | Files attached to an idea; `kind` = take (extra recording), stem (one track of a song) or video |
 | Audio session | `src/services/audio-session.ts` | The only place that sets the global audio mode; lock-screen claim/release for every player |
 | Stem mixer | `src/engines/stem-mix.ts`, `src/app/stems/[fragmentId].tsx` | Mute/solo rules and drift re-sync (pure) + one player per stem, longest is master |
-| Playlists | `src/engines/playlist-order.ts`, `src/data/playlist-repository.ts`, `src/services/playlist-service.ts` | User running orders of recordings, takes and videos; resolve to files (pure), reorder, auto-advance |
+| Playlists | `src/engines/playlist-order.ts`, `src/data/playlist-repository.ts`, `src/services/playlist-service.ts` | User running orders of recordings, takes and videos; resolve to files (pure), reorder |
+| Music player | `src/hooks/use-music-player.tsx`, `src/engines/music-queue.ts`, `src/services/music-library.ts` | One app-wide queue on expo-audio's native AudioPlaylist: shuffle (current track kept first), repeat, speed, sleep timer; song list and stations (pure parts tested). Shown by the mini-player and Now Playing |
+| Practice tools | `src/engines/practice.ts`, `src/ui/components/audio-player-bar.tsx` | Speed (keeps pitch) or tape-style pitch, whole loop, A–B loop, click at the song's tempo |
+| Generated sounds | `src/core/click-track.ts`, `src/services/generated-sounds.ts`, `src/hooks/use-looping-sound.ts` | Metronome as one sample-accurate looping bar; seamless reference tones; tap tempo. WAVs written to the cache |
+| Cover art | `src/core/cover-art.ts`, `src/ui/components/cover-art.tsx` | Deterministic "strata" artwork from an id: no images stored |
 | Legal | `src/legal/legal-documents.ts`, `src/legal/open-source-licenses.ts` | Privacy Policy and Terms (single source for app and `docs/legal/`); generated licence list |
 | Hooks | `src/hooks/use-focus-data.ts`, `src/hooks/use-now.ts` | Reload on focus; clock read once per screen |
-| UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, audio player (speed, loop, scrub, autoplay), video player, key/tempo sheet, add-to-playlist sheet, recordings/stems/videos sections, link row, sink column, fragment row |
+| UI | `src/ui/theme.ts`, `src/ui/icons.tsx`, `src/ui/components/*` | Theme tokens and type styles; own SVG icon set; button, progress bar, track row, mini-player, option sheet, name prompt, audio/video players, sheets, sections, sink column, fragment row |
 
 (The table is updated as modules land; see DEVLOG for when.)
 

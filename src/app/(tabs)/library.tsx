@@ -1,0 +1,195 @@
+/**
+ * app/(tabs)/library.tsx
+ *
+ * The Library: Sediment as a music player.
+ * - Stations: Workbench, Last 3 days and Sink radio (the old Listen screen).
+ * - Playlists: the user's own, as a grid of covers, plus "New playlist".
+ * - Songs: every idea that has a title and a recording, A to Z, with Shuffle.
+ *   Untitled hums stay in the Sink; giving an idea a title adds it here.
+ * Tapping anything starts the shared music player; the mini-player appears
+ * above the tabs.
+ */
+
+import { router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useFocusData } from '@/hooks/use-focus-data';
+import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
+import { loadLibraryAsync, loadStationTracksAsync, STATIONS, type Station } from '@/services/music-library';
+import { createPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playlist-service';
+import { AppButton } from '@/ui/components/app-button';
+import { CoverArt } from '@/ui/components/cover-art';
+import { NamePrompt } from '@/ui/components/name-prompt';
+import { TrackRow } from '@/ui/components/track-row';
+import { Icon } from '@/ui/icons';
+import { COLORS, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
+
+/** Station covers are seeded by name so each always looks the same. */
+const STATION_COVER_SIZE = 148;
+
+export default function LibraryScreen() {
+  const database = useSQLiteContext();
+  const player = useMusicPlayer();
+  const { track: currentTrack } = useCurrentTrack();
+  const { width: windowWidth } = useWindowDimensions();
+  const loadAsync = useCallback(() => loadLibraryAsync(database), [database]);
+  const { data: library, reloadAsync } = useFocusData(loadAsync);
+  const [isNamingPlaylist, setIsNamingPlaylist] = useState(false);
+
+  const gridCoverSize = (windowWidth - SPACING.lg * 2 - SPACING.md) / 2;
+
+  const playStationAsync = async (station: Station) => {
+    const tracks = await loadStationTracksAsync(database, station.source);
+    if (tracks.length === 0) {
+      Alert.alert(station.name, 'Nothing to play here yet.');
+      return;
+    }
+    player.playTracks(tracks, 0, station.name);
+  };
+
+  const createPlaylist = async (name: string) => {
+    const playlist = await createPlaylistAsync(database, name);
+    await reloadAsync();
+    router.push({ pathname: '/playlists/[playlistId]', params: { playlistId: playlist.id } });
+  };
+
+  const songs = library?.songs ?? [];
+  const playlists = library?.playlists ?? [];
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Text style={TYPE.screenTitle}>Library</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="New playlist" onPress={() => setIsNamingPlaylist(true)} hitSlop={12} style={styles.headerButton}>
+            <Icon name="plus" size={26} />
+          </Pressable>
+        </View>
+
+        <Text style={[TYPE.sectionTitle, styles.sectionTitle]}>Stations</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stationRow}>
+          {STATIONS.map((station) => (
+            <Pressable
+              key={station.source}
+              accessibilityRole="button"
+              accessibilityLabel={`Play ${station.name}. ${station.description}`}
+              onPress={() => void playStationAsync(station)}
+              style={({ pressed }) => [styles.station, pressed && styles.pressed]}
+            >
+              <CoverArt seed={`station-${station.source}`} size={STATION_COVER_SIZE} label={station.name} radius={RADIUS.md} />
+              <Text style={styles.stationDescription} numberOfLines={2}>
+                {station.description}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <Text style={[TYPE.sectionTitle, styles.sectionTitle]}>Playlists</Text>
+        <View style={styles.grid}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setIsNamingPlaylist(true)}
+            style={({ pressed }) => [styles.gridItem, { width: gridCoverSize }, pressed && styles.pressed]}
+          >
+            <View style={[styles.newCover, { width: gridCoverSize, height: gridCoverSize }]}>
+              <Icon name="plus" size={32} color={COLORS.textSecondary} />
+            </View>
+            <Text style={styles.gridTitle}>New playlist</Text>
+            <Text style={styles.gridMeta}>Set lists, demos, EPs</Text>
+          </Pressable>
+          {playlists.map((playlist) => (
+            <Pressable
+              key={playlist.id}
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/playlists/[playlistId]', params: { playlistId: playlist.id } })}
+              style={({ pressed }) => [styles.gridItem, { width: gridCoverSize }, pressed && styles.pressed]}
+            >
+              <CoverArt seed={playlist.id} size={gridCoverSize} radius={RADIUS.md} />
+              <Text style={styles.gridTitle} numberOfLines={1}>
+                {playlist.name}
+              </Text>
+              <Text style={styles.gridMeta}>
+                {playlist.itemCount} {playlist.itemCount === 1 ? 'item' : 'items'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.songsHeader}>
+          <Text style={TYPE.sectionTitle}>Songs</Text>
+          {songs.length > 0 && <Text style={styles.count}>{songs.length}</Text>}
+        </View>
+        {songs.length === 0 ? (
+          <Text style={styles.emptyText}>
+            Give an idea a title and it shows up here as a song. Untitled hums stay in the sink until they come back.
+          </Text>
+        ) : (
+          <>
+            <View style={styles.songActions}>
+              <AppButton label="Play" icon="play" variant="primary" style={styles.flexButton} onPress={() => player.playTracks(songs, 0, 'Songs')} />
+              <AppButton label="Shuffle" icon="shuffle" style={styles.flexButton} onPress={() => player.playTracks(songs, 0, 'Songs', { shuffle: true })} />
+            </View>
+            <View style={styles.songList}>
+              {songs.map((song, songIndex) => (
+                <TrackRow
+                  key={song.trackId}
+                  title={song.title}
+                  subtitle={song.subtitle}
+                  durationMs={song.durationMs}
+                  coverSeed={song.fragmentId}
+                  isCurrent={currentTrack?.fragmentId === song.fragmentId && currentTrack.trackId === song.trackId}
+                  onPress={() => player.playTracks(songs, songIndex, 'Songs')}
+                  onLongPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: song.fragmentId } })}
+                />
+              ))}
+            </View>
+            <Text style={styles.footnote}>Long-press a song to open its page.</Text>
+          </>
+        )}
+      </ScrollView>
+
+      <NamePrompt
+        isVisible={isNamingPlaylist}
+        title="New playlist"
+        confirmLabel="Create"
+        maxLength={PLAYLIST_NAME_MAX_LENGTH}
+        onConfirm={(name) => void createPlaylist(name)}
+        onClose={() => setIsNamingPlaylist(false)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: COLORS.background },
+  content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  headerButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { marginTop: SPACING.lg, marginBottom: SPACING.md },
+  pressed: { opacity: 0.7 },
+  stationRow: { gap: SPACING.md, paddingRight: SPACING.lg },
+  station: { width: STATION_COVER_SIZE, gap: SPACING.sm },
+  stationDescription: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1, lineHeight: 17 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
+  gridItem: { gap: 4, marginBottom: SPACING.sm },
+  newCover: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600', marginTop: 4 },
+  gridMeta: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption },
+  songsHeader: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.sm, marginTop: SPACING.lg, marginBottom: SPACING.md },
+  count: { color: COLORS.textMuted, fontSize: FONT_SIZE.body },
+  songActions: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.sm },
+  flexButton: { flex: 1 },
+  songList: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border, paddingTop: SPACING.xs },
+  emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
+  footnote: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, marginTop: SPACING.md },
+});

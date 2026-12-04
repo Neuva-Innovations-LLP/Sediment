@@ -458,3 +458,67 @@
 
 **Next**
 - Device testing of Entries 013–014 on a new development build, then merge `main` into `release` (docs/RELEASING.md).
+
+## 2026-12-04 · Entry 017 · Music player, music tools, new look
+
+**Why:** the user wants Listen and playlists to work like a real music player (Spotify or Apple Music style), a few music tools (metronome, pitch and similar), and a UI overhaul that looks modern and hand-made, not generic.
+
+**App-wide music player** (`src/hooks/use-music-player.tsx`)
+- One queue for the whole app, kept in a provider at the root, so playback continues while the user moves between screens. Built on expo-audio's native `AudioPlaylist`, as Listen was, so tracks advance natively with the screen off.
+- Shuffle reorders in JS with the current track kept first, reloads the playlist and returns to the same position. Repeat off/all/one maps to the playlist's loop mode. Speed uses the playlist's rate, which keeps pitch. Sleep timer: 15/30/45/60 minutes or end of track.
+- `claimLockScreen` now pauses the previous owner. Starting a take on an idea's page pauses the music player, and the other way round, so two things never play over each other.
+- Pure parts in `src/engines/music-queue.ts`: track conversion, song list, shuffle, repeat, total duration. Tested.
+
+**Navigation and screens**
+- Bottom tabs, `src/app/(tabs)/`: **Home**, **Library**, **Tools**, **Settings**, with a custom tab bar. The **mini-player** sits on top of it whenever something is queued.
+- **Library** replaces the Listen screen and the playlists list:
+  - Stations: Workbench, Last 3 days, Sink radio.
+  - A playlist grid with New playlist.
+  - **Songs**: every idea with a title and a recording, A to Z, with Play and Shuffle. Untitled hums stay in the Sink, so the Sink keeps its surprises; giving an idea a title is what makes it a song.
+- **Now Playing** (`now-playing.tsx`, full-screen modal): big cover, scrubbable bar, the five transport controls, tool chips (speed, timer, lyrics, up next), and a "Practice this song" link to its page.
+- **Playlist page**: album layout with a big cover, count and length, Play and Shuffle. Audio plays through the shared player; videos open full screen. Edit mode has rename (a new name dialog, since `Alert.prompt` is iOS-only), move up/down, remove and delete.
+- **Home**: Record and Write as two big tiles at the top, the sink card with Dive, a Workbench row, then the last three days. The old floating capture bar would have collided with the tab bar.
+- Removed: `src/app/listen.tsx` and `src/app/playlists.tsx`, both folded into Library.
+
+**Music tools**
+- **Practice panel** on every recording (`audio-player-bar.tsx`, rules in `src/engines/practice.ts`, tested):
+  - Speed 1 / 0.75 / 0.5× (keeps pitch)
+  - Pitch −3 to +3 semitones
+  - whole-recording Loop
+  - **A–B loop**: tap for A, tap for B, tap to clear, shown on the progress bar; status updates every 100 ms while practising, so jumps land close to B
+  - **Click** at the song's tempo
+- About pitch: expo-audio can keep pitch while changing speed, but it can't change pitch while keeping speed. ExoPlayer can do it natively, but expo-audio doesn't expose it. So pitch is tape-style (varispeed), the sheet says so, and speed and pitch are one or the other, never both.
+- **Tools tab**:
+  - **Metronome**: BPM with −5/−1/+1/+5, the Italian tempo marking, beats per bar 1–7, tap tempo, Start/Stop.
+  - **Reference tone**: 12 notes, A = 440 Hz.
+- The generated sounds (`src/core/click-track.ts`) are pure and tested:
+  - The metronome is one bar of clicks as a WAV, with a whole number of samples per beat, looped by the player. That keeps time sample-accurately where a JS timer would drift. The first beat is higher.
+  - The tone is a sine cut to whole cycles, so it loops without a click.
+  - Files are written once to the cache (`src/services/generated-sounds.ts`) and played by `use-looping-sound.ts`, alongside the music player.
+- **Not done: reverb.** expo-audio has no effects. Reverb, EQ and pitch-shift-without-tempo-change need a native audio graph such as `react-native-audio-api`. That is a big native dependency and a product decision, so it's left for the user to choose.
+
+**New look** (`src/ui/theme.ts`)
+- Warm near-black instead of deep blue, warm-white text, one **signal-orange** accent, and no gradients, glows or emoji.
+- Shared type styles (`TYPE`): big tight bold screen titles, 20 pt section titles, small uppercase labels. Monospace stays for times, tempos and keys.
+- Pill buttons with optional icons. A filled white play button on Now Playing. Chips and sheets with a drag handle.
+- **Own icon set** (`src/ui/icons.tsx`), drawn for the app with `react-native-svg`: 24 px, 1.8 stroke, filled transport glyphs.
+- **Generated cover art** (`src/core/cover-art.ts`, tested): each idea, playlist and station gets layered "strata" bands of earth colours derived from its id. Covers are recognisable and on-brand, with no images stored.
+- Rows across the app (songs, ideas, queue) now lead with the cover.
+
+**Other**
+- Privacy Policy, background audio paragraph: the music player continues across screens; the metronome and tone are generated on the phone. Docs regenerated.
+- Licence list regenerated for react-native-svg.
+- ARCHITECTURE and README updated.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 137 tests passing · `npx expo export --platform android` bundles.
+- Not checked on a device. react-native-svg is a native module, so **a new development build is needed**.
+
+**Next**
+- On a device, check:
+  - the tab bar and mini-player with the safe area
+  - shuffle and repeat with the screen off
+  - sleep timer
+  - A–B loop accuracy
+  - metronome steadiness over several minutes
+- Decide on effects (reverb, EQ, true pitch shift) via a native audio engine.

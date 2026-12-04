@@ -18,6 +18,7 @@ import {
   insertPlaylistAsync,
   insertPlaylistItemAsync,
 } from '@/data/playlist-repository';
+import { playlistEntriesToTracks, type MusicTrack } from '@/engines/music-queue';
 import { resolvePlaylistEntries, type PlaylistEntry } from '@/engines/playlist-order';
 
 /** Longest playlist name kept. */
@@ -54,11 +55,15 @@ export async function addToPlaylistAsync(
   });
 }
 
+/** A loaded playlist: every entry (audio and video) and the audio entries as music-player tracks. */
+export interface LoadedPlaylist {
+  playlist: Playlist;
+  entries: PlaylistEntry[];
+  tracks: MusicTrack[];
+}
+
 /** A playlist with its playable entries, or null if it was deleted. */
-export async function loadPlaylistAsync(
-  database: SQLiteDatabase,
-  playlistId: string
-): Promise<{ playlist: Playlist; entries: PlaylistEntry[] } | null> {
+export async function loadPlaylistAsync(database: SQLiteDatabase, playlistId: string): Promise<LoadedPlaylist | null> {
   const playlist = await getPlaylistAsync(database, playlistId);
   if (!playlist) return null;
   const [items, fragments, takes] = await Promise.all([
@@ -66,10 +71,7 @@ export async function loadPlaylistAsync(
     getAllFragmentsAsync(database),
     getAllTakesAsync(database),
   ]);
-  const entries = resolvePlaylistEntries(
-    items,
-    new Map(fragments.map((fragment) => [fragment.id, fragment])),
-    new Map(takes.map((take) => [take.id, take]))
-  );
-  return { playlist, entries };
+  const fragmentsById = new Map(fragments.map((fragment) => [fragment.id, fragment]));
+  const entries = resolvePlaylistEntries(items, fragmentsById, new Map(takes.map((take) => [take.id, take])));
+  return { playlist, entries, tracks: playlistEntriesToTracks(entries, fragmentsById) };
 }

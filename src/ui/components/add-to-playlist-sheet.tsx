@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPlaylistSummariesAsync, type PlaylistSummary } from '@/data/playlist-repository';
 import { addToPlaylistAsync, createPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playlist-service';
 import { AppButton } from '@/ui/components/app-button';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 /** What is being added: an idea's main recording (takeId null) or one take/video. */
 export interface PlaylistTarget {
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     maxHeight: '80%',
   },
-  title: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
+  title: { ...TYPE.sectionTitle },
   subtitle: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption },
   list: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border, marginTop: SPACING.sm },
   row: {

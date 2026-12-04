@@ -1,5 +1,5 @@
 /**
- * app/settings.tsx
+ * app/(tabs)/settings.tsx
  *
  * Settings, in five sections:
  * 1. Daily Tide: on/off and time (30-minute steps).
@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatClockTime, formatRelativeAge } from '@/core/labels';
 import { getFragmentsByStateAsync } from '@/data/fragment-repository';
@@ -31,7 +32,7 @@ import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
 import { LinkRow } from '@/ui/components/link-row';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, TYPE } from '@/ui/theme';
 
 /** Step used by the Tide time − / + buttons. */
 const TIDE_TIME_STEP_MINUTES = 30;
@@ -90,7 +91,9 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={[TYPE.screenTitle, styles.screenTitle]}>Settings</Text>
       {/* 1. Daily Tide */}
       <Section title="Daily Tide">
         <View style={styles.settingRow}>
@@ -209,7 +212,8 @@ export default function SettingsScreen() {
           <LinkRow label="Privacy Policy" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'privacy' } })} />
         </View>
       </Section>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -247,8 +251,9 @@ function describeFolder(folderUri: string): string {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl },
+  screenTitle: { paddingTop: SPACING.md, paddingBottom: SPACING.sm },
   section: { paddingVertical: SPACING.lg, gap: SPACING.md, borderBottomWidth: HAIRLINE_WIDTH, borderBottomColor: COLORS.border },
-  sectionTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
+  sectionTitle: { ...TYPE.label, marginBottom: SPACING.xs },
   linkList: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.md },
   settingLabel: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, flex: 1 },

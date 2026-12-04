@@ -19,7 +19,7 @@ import { attachAudioFileAsync, removeTakeAsync } from '@/services/take-service';
 import type { PlaylistTarget } from '@/ui/components/add-to-playlist-sheet';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, TYPE } from '@/ui/theme';
 
 interface RecordingsSectionProps {
   fragment: Fragment;
@@ -100,6 +100,7 @@ export function RecordingsSection({ fragment, takes, nowMs, onChangedAsync, onBe
                       knownDurationMs={take.durationMs}
                       hasPracticeControls
                       lockScreenTitle={`${fragment.title ?? 'Idea'} · ${takeName}`}
+                      tempoBpm={fragment.tempoBpm}
                     />
                     <View style={styles.takeActions}>
                       <Pressable
@@ -137,7 +138,7 @@ export function RecordingsSection({ fragment, takes, nowMs, onChangedAsync, onBe
 
 const styles = StyleSheet.create({
   section: { gap: SPACING.sm, marginTop: SPACING.md },
-  heading: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
+  heading: { ...TYPE.sectionTitle },
   hint: { color: COLORS.textMuted, fontSize: FONT_SIZE.body },
   list: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
   takeRow: { borderBottomWidth: HAIRLINE_WIDTH, borderBottomColor: COLORS.border },

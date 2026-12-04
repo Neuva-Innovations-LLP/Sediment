@@ -80,7 +80,7 @@ const PRIVACY_POLICY: LegalDocument = {
       paragraphs: [
         'Microphone: used only while the recording screen is open.',
         'Notifications: one optional daily reminder, scheduled on your phone. You can turn it off in Settings.',
-        'Background audio: while a recording, playlist or set of stems is playing, audio continues with the screen off and the phone shows playback controls on the lock screen (on Android, as a media notification). Playback stops when you leave the screen that is playing. Videos pause when the app is in the background.',
+        'Background audio: while something is playing (the music player, a recording or a set of stems), audio continues with the screen off and the phone shows playback controls on the lock screen (on Android, as a media notification). The music player keeps playing as you move around the app; other players stop when you leave their screen. Videos pause when the app is in the background. The metronome and reference tone are generated on the phone.',
         'Files: Sediment opens only the files or folder you pick, for adding recordings, stems or videos, restoring a backup or saving backups. Added files are copied into the app’s own storage on your phone.',
       ],
     },

@@ -31,12 +31,25 @@ export async function applyAudioModeAsync(isRecording: boolean = false): Promise
   });
 }
 
+/** Whoever claimed the lock screen last. */
+let currentOwner: LockScreenOwner | null = null;
+
 /**
  * Makes a player or playlist the owner of the lock-screen / notification controls.
- * Only one owner exists at a time; the newest call wins. Wrapped because Expo Go
- * lacks parts of the native media session (there it plays without the controls).
+ * Only one owner exists at a time; the newest call wins, and the previous owner
+ * is paused, so starting a take on an idea's page pauses the music player and
+ * the other way round. Wrapped because Expo Go lacks parts of the native media
+ * session (there it plays without the controls).
  */
 export function claimLockScreen(owner: LockScreenOwner, metadata: AudioMetadata, hasTrackButtons: boolean = false): void {
+  if (currentOwner && currentOwner !== owner) {
+    try {
+      currentOwner.pause();
+    } catch {
+      // The previous owner was already released.
+    }
+  }
+  currentOwner = owner;
   try {
     owner.setActiveForLockScreen(true, metadata, {
       showNextTrack: hasTrackButtons,
@@ -62,6 +75,7 @@ export function updateLockScreen(owner: LockScreenOwner, metadata: AudioMetadata
 
 /** Removes an owner from the lock screen, if it is the current one. */
 export function releaseLockScreen(owner: LockScreenOwner): void {
+  if (currentOwner === owner) currentOwner = null;
   try {
     owner.clearLockScreenControls();
   } catch {

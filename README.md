@@ -27,20 +27,26 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 - The **Workbench** holds up to five ideas you're actively working on.
 - Each idea is a song sheet: title, lyrics and chords, key and tempo, and the main recording.
 - **Takes**: record or attach more versions of the same song.
-- **Practice controls**: slow down to 0.75× or 0.5× without changing pitch, loop, and tap to seek.
+- **Practice tools** on every recording: slow down without changing the key, shift pitch by semitones (tape-style), loop the whole thing or just an A–B section, and play a click at the song's tempo.
 - **Stems**: add the separate tracks exported from your DAW (vocals, guitar, drums…). The mixer plays them in sync, with mute and solo on each track.
 - **Videos**: keep rehearsal clips or live takes with the song.
 - **Share** an idea to another app: the recording if it has one, otherwise the title and text.
 
-**Listen**
-- **Listen** plays your Workbench, the last three days, or a shuffle of the whole Sink, with the screen off and lock-screen controls.
-- **Playlists** mix recordings, takes and videos from any idea into a running order: a set list, a demo order, an EP.
+**Library: use it as a music player**
+- Every idea you give a title becomes a **song** in the Library. Untitled hums stay in the Sink.
+- **Stations**: Workbench, Last 3 days, and Sink radio (old ideas, one at a time).
+- **Playlists** mix songs, takes and videos into a running order: a set list, a demo order, an EP.
+- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. Playback continues with the screen off, with lock-screen controls.
+
+**Tools**
+- **Metronome** with tap tempo and accented first beat. It's a sample-accurate loop, so it keeps time.
+- **Reference tone** for any note (A = 440 Hz), to tune or find the key.
 
 **Keep it safe**
 - **Backup** to a folder you choose (for example one your Drive or Syncthing app syncs) or through the share sheet. Restore merges and never overwrites.
 - **Release** deletes an idea after 30 days, and you can restore it until then.
 
-Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead.
+Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead. Effects such as reverb and pitch shifting that keeps the tempo need a native audio engine, which isn't in the app yet.
 
 ## Run it
 
@@ -51,7 +57,7 @@ npm install
 npx expo start          # then open the app in a development build
 ```
 
-The app uses native modules that Expo Go doesn't include (background audio, video). Install a development build once:
+The app uses native modules that Expo Go doesn't include (background audio, video, SVG). Install a development build, and make a new one whenever a native library is added:
 
 ```bash
 npx eas-cli@latest build --profile development --platform android
@@ -74,15 +80,15 @@ SEDIMENT_RELEASE=1 npx expo prebuild --clean
 
 ## How it's built
 
-Expo SDK 58, React Native, TypeScript (strict), Expo Router, expo-sqlite, expo-audio, expo-video, expo-file-system.
+Expo SDK 58, React Native, TypeScript (strict), Expo Router, expo-sqlite, expo-audio, expo-video, expo-file-system, react-native-svg.
 
 ```
 src/app       screens (Expo Router)
 src/ui        theme and components
-src/hooks     data loading, consent
+src/hooks     data loading, consent, the app-wide music player
 src/services  files, audio session, backup, import, takes, playlists
 src/data      SQLite migrations and repositories
-src/engines   pure, tested logic: sink, resurfacing, listen queue, stem mix, playlists
+src/engines   pure, tested logic: sink, resurfacing, music queue, practice, stem mix, playlists
 src/core      types, constants, helpers
 ```
 

@@ -18,7 +18,7 @@ import { formatDuration } from '@/core/labels';
 import type { Fragment, Take } from '@/core/types';
 import { attachStemsAsync, removeTakeAsync, type AttachManyResult } from '@/services/take-service';
 import { AppButton } from '@/ui/components/app-button';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, TYPE } from '@/ui/theme';
 
 interface StemsSectionProps {
   fragment: Fragment;
@@ -110,7 +110,7 @@ export function StemsSection({ fragment, stems, onChangedAsync }: StemsSectionPr
 
 const styles = StyleSheet.create({
   section: { gap: SPACING.sm, marginTop: SPACING.md },
-  heading: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
+  heading: { ...TYPE.sectionTitle },
   hint: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
   list: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
   row: {

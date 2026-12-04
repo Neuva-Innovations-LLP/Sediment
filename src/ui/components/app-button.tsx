@@ -2,14 +2,16 @@
  * ui/components/app-button.tsx
  *
  * The one button used across the app, in three looks:
- * - 'primary'   : sand-coloured, for the main action on a screen
- * - 'secondary' : outlined, for everything else
+ * - 'primary'   : signal orange, for the main action on a screen
+ * - 'secondary' : a quiet filled pill, for everything else
  * - 'ghost'     : text only, for low-emphasis actions
  * A custom `tintColor` recolours secondary buttons (used by the decision bar).
+ * An optional icon sits before the label (Play, Shuffle).
  */
 
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Icon, type IconName } from '@/ui/icons';
 import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
 type AppButtonVariant = 'primary' | 'secondary' | 'ghost';
@@ -24,6 +26,8 @@ interface AppButtonProps {
   style?: StyleProp<ViewStyle>;
   /** Read by screen readers instead of the label, when the label alone is unclear. */
   accessibilityHint?: string;
+  /** Icon shown before the label. */
+  icon?: IconName;
 }
 
 /** A pressable, accessible button following the Sediment theme. */
@@ -35,6 +39,7 @@ export function AppButton({
   isDisabled = false,
   style,
   accessibilityHint,
+  icon,
 }: AppButtonProps) {
   const contentColor =
     variant === 'primary' ? COLORS.onAccent : variant === 'ghost' ? COLORS.textSecondary : (tintColor ?? COLORS.textPrimary);
@@ -56,6 +61,7 @@ export function AppButton({
         style,
       ]}
     >
+      {icon && <Icon name={icon} size={18} color={contentColor} />}
       <Text style={[styles.label, { color: contentColor }]}>{label}</Text>
     </Pressable>
   );
@@ -64,15 +70,17 @@ export function AppButton({
 const styles = StyleSheet.create({
   base: {
     minHeight: 48, // comfortable touch target
-    paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.pill,
+    flexDirection: 'row',
+    gap: SPACING.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primary: { backgroundColor: COLORS.accent },
-  secondary: { borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface },
+  secondary: { borderWidth: 1, borderColor: 'transparent', backgroundColor: COLORS.surfaceRaised },
   ghost: { backgroundColor: 'transparent' },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.4 },
-  label: { fontSize: FONT_SIZE.body, fontWeight: '600' },
+  label: { fontSize: FONT_SIZE.body, fontWeight: '700' },
 });

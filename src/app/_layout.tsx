@@ -6,6 +6,7 @@
  * - sets the app-wide audio mode (silent switch ignored, background playback on)
  * - applies the dark theme to every screen header
  * - shows the welcome / agreement screen until the user accepts the Privacy Policy and Terms
+ * - holds the app-wide music player, so playback continues across screens
  * - opens the resurface screen when the user taps the daily Tide notification
  */
 
@@ -18,6 +19,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { DATABASE_NAME, migrateDatabaseAsync } from '@/data/database';
 import { LegalConsentProvider, useLegalConsent } from '@/hooks/use-legal-consent';
+import { MusicPlayerProvider } from '@/hooks/use-music-player';
 import { applyAudioModeAsync } from '@/services/audio-session';
 import { configureNotificationHandler, isTideNotification } from '@/services/tide-notifications';
 import { COLORS } from '@/ui/theme';
@@ -38,7 +40,9 @@ export default function RootLayout() {
       <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabaseAsync} useSuspense>
         <StatusBar style="light" />
         <LegalConsentProvider>
-          <AppNavigator />
+          <MusicPlayerProvider>
+            <AppNavigator />
+          </MusicPlayerProvider>
         </LegalConsentProvider>
       </SQLiteProvider>
     </Suspense>
@@ -59,22 +63,20 @@ function AppNavigator() {
             headerStyle: { backgroundColor: COLORS.background },
             headerTintColor: COLORS.textPrimary,
             headerShadowVisible: false,
-            headerTitleStyle: { fontWeight: '600' },
+            headerTitleStyle: { fontWeight: '700' },
             headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: COLORS.background },
           }}
         >
           <Stack.Protected guard={hasAccepted}>
-            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="now-playing" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'slide_from_bottom' }} />
             <Stack.Screen name="capture" options={{ presentation: 'modal', title: '' }} />
             <Stack.Screen name="resurface" options={{ title: '' }} />
             <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
-            <Stack.Screen name="listen" options={{ title: 'Listen' }} />
             <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
             <Stack.Screen name="stems/[fragmentId]" options={{ title: 'Stems' }} />
-            <Stack.Screen name="playlists" options={{ title: 'Playlists' }} />
-            <Stack.Screen name="playlists/[playlistId]" options={{ title: 'Playlist' }} />
-            <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+            <Stack.Screen name="playlists/[playlistId]" options={{ title: '' }} />
             <Stack.Screen name="about" options={{ title: 'About' }} />
             <Stack.Screen name="licenses" options={{ title: 'Open-source licences' }} />
           </Stack.Protected>

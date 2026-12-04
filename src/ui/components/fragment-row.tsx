@@ -1,10 +1,10 @@
 /**
  * ui/components/fragment-row.tsx
  *
- * One line in a list of fragments (Surface list, Workbench, Released), laid
- * out like a tape log: a fixed-width left column with the recording length
- * (or "text"), then the title, and underneath the age, key/tempo and the
- * start of the text. Rows are separated by hairlines, not boxed as cards.
+ * One line in a list of ideas (Surface list, Workbench, Released): the idea's
+ * generated cover, its title, and underneath the age, key/tempo and the start
+ * of the text, with the recording length (or "text") on the right in mono,
+ * like a tape log.
  */
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -12,7 +12,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDuration, formatRelativeAge } from '@/core/labels';
 import { formatMusicalDetails } from '@/core/musical-details';
 import type { Fragment } from '@/core/types';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
+import { CoverArt } from '@/ui/components/cover-art';
+import { COLORS, FONT_FAMILY, FONT_SIZE, SPACING } from '@/ui/theme';
 
 interface FragmentRowProps {
   fragment: Fragment;
@@ -34,7 +35,7 @@ export function FragmentRow({ fragment, nowMs, onPress }: FragmentRowProps) {
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Text style={styles.leftLabel}>{leftLabel}</Text>
+      <CoverArt seed={fragment.id} size={48} />
       <View style={styles.textColumn}>
         <Text style={styles.title} numberOfLines={1}>
           {fragment.title ?? 'Untitled'}
@@ -44,22 +45,16 @@ export function FragmentRow({ fragment, nowMs, onPress }: FragmentRowProps) {
           {fragment.body ? `  ${fragment.body.replace(/\s+/g, ' ')}` : ''}
         </Text>
       </View>
+      <Text style={styles.rightLabel}>{leftLabel}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: SPACING.md,
-    paddingVertical: SPACING.md - 2,
-    borderBottomWidth: HAIRLINE_WIDTH,
-    borderBottomColor: COLORS.border,
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingVertical: SPACING.sm },
   pressed: { opacity: 0.6 },
-  leftLabel: { color: COLORS.accent, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono, width: 44 },
+  rightLabel: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
   textColumn: { flex: 1 },
-  title: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600' },
+  title: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge - 1, fontWeight: '600' },
   detail: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, marginTop: 3 },
 });

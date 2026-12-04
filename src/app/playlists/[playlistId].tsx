@@ -1,108 +1,93 @@
 /**
  * app/playlists/[playlistId].tsx
  *
- * One playlist: a player for the current item (audio or video) with previous,
- * next and loop, then the running order. Tap a row to play it. "Edit" shows
- * rename, reorder, remove and delete.
- *
- * Items play one after another: an audio item reports its end, a video item
- * reports playToEnd, and the screen moves to the next. Audio keeps going with
- * the screen off; video pauses when the app is in the background.
+ * One playlist, laid out like an album page: big cover, name, count and
+ * length, Play and Shuffle, then the running order. Audio items play through
+ * the shared music player (the mini-player takes over), and video items open
+ * full screen. "Edit" shows rename, reorder, remove and delete.
  */
 
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
 import { deletePlaylistAsync, deletePlaylistItemAsync, renamePlaylistAsync, setPlaylistOrderAsync } from '@/data/playlist-repository';
-import { getNextEntryIndex, moveItemInOrder, type PlaylistEntry } from '@/engines/playlist-order';
+import { getTotalDurationMs } from '@/engines/music-queue';
+import { moveItemInOrder, type PlaylistEntry } from '@/engines/playlist-order';
 import { useFocusData } from '@/hooks/use-focus-data';
+import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
 import { cleanPlaylistName, loadPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playlist-service';
 import { AppButton } from '@/ui/components/app-button';
-import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
+import { CoverArt } from '@/ui/components/cover-art';
+import { NamePrompt } from '@/ui/components/name-prompt';
+import { TrackRow } from '@/ui/components/track-row';
 import { VideoPlayer } from '@/ui/components/video-player';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING } from '@/ui/theme';
+import { Icon } from '@/ui/icons';
+import { COLORS, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
-/** "Title · Take name", or just the title for a main recording. */
-function getEntryName(entry: PlaylistEntry): string {
-  return entry.detail ? `${entry.title} · ${entry.detail}` : entry.title;
-}
+const COVER_SIZE = 220;
 
 export default function PlaylistScreen() {
   const database = useSQLiteContext();
+  const player = useMusicPlayer();
+  const { track: currentTrack } = useCurrentTrack();
   const { playlistId } = useLocalSearchParams<{ playlistId: string }>();
   const loadAsync = useCallback(() => loadPlaylistAsync(database, playlistId), [database, playlistId]);
   const { data, isLoading, reloadAsync } = useFocusData(loadAsync);
 
-  const [currentItemId, setCurrentItemId] = useState<string | null>(null);
-  const [isLooping, setIsLooping] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [draftName, setDraftName] = useState<string | null>(null);
-  // Bumped on every start so the same item can play again (a one-item loop).
-  const [playCount, setPlayCount] = useState(0);
-
-  const entries = useMemo(() => data?.entries ?? [], [data]);
-  const currentIndex = entries.findIndex((entry) => entry.itemId === currentItemId);
-  const currentEntry = currentIndex >= 0 ? entries[currentIndex] : null;
-
-  // Stable so the audio player's end effect doesn't re-fire on every render.
-  const playNext = useCallback(() => {
-    const nextIndex = getNextEntryIndex(currentIndex, entries.length, isLooping);
-    setCurrentItemId(nextIndex === null ? null : entries[nextIndex].itemId);
-    setPlayCount((count) => count + 1);
-  }, [currentIndex, entries, isLooping]);
-
-  const playItem = (itemId: string) => {
-    setCurrentItemId(itemId);
-    setPlayCount((count) => count + 1);
-  };
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [openVideo, setOpenVideo] = useState<PlaylistEntry | null>(null);
 
   if (isLoading) return <View style={styles.screen} />;
   if (!data) {
     return (
-      <View style={[styles.screen, styles.content]}>
+      <View style={[styles.screen, styles.padded]}>
         <Text style={styles.emptyText}>This playlist has been deleted.</Text>
       </View>
     );
   }
 
-  const playPrevious = () => {
-    if (currentIndex > 0) playItem(entries[currentIndex - 1].itemId);
-  };
+  const { playlist, entries, tracks } = data;
+  const contextLabel = `Playlist · ${playlist.name}`;
+  const videoCount = entries.filter((entry) => entry.isVideo).length;
+  const metaParts = [`${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`];
+  if (videoCount > 0) metaParts.push(`${videoCount} ${videoCount === 1 ? 'video' : 'videos'}`);
+  if (getTotalDurationMs(tracks) > 0) metaParts.push(formatDuration(getTotalDurationMs(tracks)));
 
-  const finishEditingAsync = async () => {
-    if (draftName !== null) await renamePlaylistAsync(database, playlistId, cleanPlaylistName(draftName));
-    setDraftName(null);
-    setIsEditing(false);
-    await reloadAsync();
+  const playEntry = (entry: PlaylistEntry) => {
+    if (entry.isVideo) {
+      player.playlist.pause();
+      setOpenVideo(entry);
+      return;
+    }
+    player.playTracks(tracks, Math.max(0, tracks.findIndex((track) => track.trackId === entry.itemId)), contextLabel);
   };
 
   const moveAsync = async (itemId: string, direction: -1 | 1) => {
-    const orderedIds = moveItemInOrder(
-      entries.map((entry) => entry.itemId),
-      itemId,
-      direction
+    await setPlaylistOrderAsync(
+      database,
+      moveItemInOrder(
+        entries.map((entry) => entry.itemId),
+        itemId,
+        direction
+      )
     );
-    await setPlaylistOrderAsync(database, orderedIds);
     await reloadAsync();
   };
 
   const removeAsync = async (itemId: string) => {
-    if (itemId === currentItemId) setCurrentItemId(null);
     await deletePlaylistItemAsync(database, itemId);
     await reloadAsync();
   };
 
-  const confirmDeletePlaylist = () => {
-    Alert.alert(`Delete “${data.playlist.name}”?`, 'Only the playlist is deleted. The recordings and videos stay in their ideas.', [
+  const confirmDelete = () => {
+    Alert.alert(`Delete “${playlist.name}”?`, 'Only the playlist is deleted. The songs and videos stay in their ideas.', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => void deletePlaylistAsync(database, playlistId).then(() => router.back()),
-      },
+      { text: 'Delete', style: 'destructive', onPress: () => void deletePlaylistAsync(database, playlistId).then(() => router.back()) },
     ]);
   };
 
@@ -110,197 +95,133 @@ export default function PlaylistScreen() {
     <View style={styles.screen}>
       <Stack.Screen
         options={{
-          title: data.playlist.name,
+          title: '',
           headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => (isEditing ? void finishEditingAsync() : setIsEditing(true))}
-              hitSlop={10}
-            >
+            <Pressable accessibilityRole="button" onPress={() => setIsEditing((wasEditing) => !wasEditing)} hitSlop={10}>
               <Text style={styles.headerAction}>{isEditing ? 'Done' : 'Edit'}</Text>
             </Pressable>
           ),
         }}
       />
-
-      {currentEntry && !isEditing && (
-        <View style={styles.playerPanel}>
-          <Text style={styles.nowPlaying} numberOfLines={1}>
-            {getEntryName(currentEntry)}
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.hero}>
+          <CoverArt seed={playlist.id} size={COVER_SIZE} radius={RADIUS.md} />
+          <Text style={styles.name} numberOfLines={2}>
+            {playlist.name}
           </Text>
-          {currentEntry.isVideo ? (
-            <VideoPlayer key={`${currentEntry.itemId}-${playCount}`} videoPath={currentEntry.mediaPath} shouldAutoPlay onEnded={playNext} />
-          ) : (
-            <AudioPlayerBar
-              key={`${currentEntry.itemId}-${playCount}`}
-              audioPath={currentEntry.mediaPath}
-              knownDurationMs={currentEntry.durationMs}
-              lockScreenTitle={getEntryName(currentEntry)}
-              shouldAutoPlay
-              onEnded={playNext}
-            />
-          )}
-          <View style={styles.transportRow}>
-            <SmallButton label="Previous" onPress={playPrevious} isDisabled={currentIndex <= 0} />
-            <SmallButton label="Next" onPress={playNext} isDisabled={currentIndex >= entries.length - 1 && !isLooping} />
-            <SmallButton label="Loop" onPress={() => setIsLooping((wasLooping) => !wasLooping)} isActive={isLooping} />
-          </View>
+          <Text style={styles.meta}>{metaParts.join(' · ')}</Text>
         </View>
-      )}
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {isEditing && (
-          <TextInput
-            style={styles.nameInput}
-            value={draftName ?? data.playlist.name}
-            onChangeText={setDraftName}
-            maxLength={PLAYLIST_NAME_MAX_LENGTH}
-            accessibilityLabel="Playlist name"
-          />
+        {isEditing ? (
+          <View style={styles.actionRow}>
+            <AppButton label="Rename" style={styles.flexButton} onPress={() => setIsRenaming(true)} />
+            <AppButton label="Delete playlist" tintColor={COLORS.release} style={styles.flexButton} onPress={confirmDelete} />
+          </View>
+        ) : (
+          tracks.length > 0 && (
+            <View style={styles.actionRow}>
+              <AppButton label="Play" icon="play" variant="primary" style={styles.flexButton} onPress={() => player.playTracks(tracks, 0, contextLabel)} />
+              <AppButton label="Shuffle" icon="shuffle" style={styles.flexButton} onPress={() => player.playTracks(tracks, 0, contextLabel, { shuffle: true })} />
+            </View>
+          )
         )}
 
         {entries.length === 0 ? (
-          <Text style={styles.emptyText}>
-            Empty. Open an idea and use “Add to playlist” under a recording or video.
-          </Text>
+          <Text style={styles.emptyText}>Empty. On any idea’s page, use “Add to playlist” under a recording or video.</Text>
         ) : (
-          <>
-            {!currentEntry && !isEditing && (
-              <AppButton label="Play" variant="primary" onPress={() => playItem(entries[0].itemId)} />
-            )}
-            <View style={styles.list}>
-              {entries.map((entry, entryIndex) => {
-                const isCurrent = entry.itemId === currentItemId;
-                return (
-                  <View key={entry.itemId} style={styles.row}>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={isEditing}
-                      onPress={() => playItem(entry.itemId)}
-                      style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
-                    >
-                      <Text style={[styles.rowIndex, isCurrent && styles.rowIndexCurrent]}>{String(entryIndex + 1).padStart(2, '0')}</Text>
-                      <View style={styles.rowText}>
-                        <Text style={[styles.rowTitle, isCurrent && styles.rowTitleCurrent]} numberOfLines={1}>
-                          {entry.title}
-                        </Text>
-                        {entry.detail && (
-                          <Text style={styles.rowDetail} numberOfLines={1}>
-                            {entry.detail}
-                          </Text>
-                        )}
-                      </View>
-                      <Text style={styles.rowMeta}>
-                        {entry.isVideo ? 'video' : entry.durationMs !== null ? formatDuration(entry.durationMs) : ''}
-                      </Text>
-                    </Pressable>
-                    {isEditing && (
-                      <View style={styles.editControls}>
-                        <SmallButton label="Up" onPress={() => void moveAsync(entry.itemId, -1)} isDisabled={entryIndex === 0} />
-                        <SmallButton
-                          label="Down"
-                          onPress={() => void moveAsync(entry.itemId, 1)}
-                          isDisabled={entryIndex === entries.length - 1}
-                        />
-                        <SmallButton label="Remove" onPress={() => void removeAsync(entry.itemId)} tintColor={COLORS.release} />
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          </>
-        )}
-
-        {isEditing && (
-          <Pressable accessibilityRole="button" onPress={confirmDeletePlaylist} hitSlop={8} style={styles.deleteLink}>
-            <Text style={styles.deleteLabel}>Delete playlist</Text>
-          </Pressable>
+          <View>
+            {entries.map((entry, entryIndex) => (
+              <TrackRow
+                key={entry.itemId}
+                title={entry.title}
+                subtitle={entry.detail}
+                durationMs={entry.durationMs}
+                coverSeed={entry.fragmentId}
+                isVideo={entry.isVideo}
+                isCurrent={currentTrack?.trackId === entry.itemId}
+                onPress={() => (isEditing ? undefined : playEntry(entry))}
+                trailing={
+                  isEditing ? (
+                    <View style={styles.editControls}>
+                      <EditButton label="Move up" icon="up" isDisabled={entryIndex === 0} onPress={() => void moveAsync(entry.itemId, -1)} />
+                      <EditButton label="Move down" icon="down" isDisabled={entryIndex === entries.length - 1} onPress={() => void moveAsync(entry.itemId, 1)} />
+                      <EditButton label="Remove" icon="remove" onPress={() => void removeAsync(entry.itemId)} />
+                    </View>
+                  ) : undefined
+                }
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
+
+      <NamePrompt
+        isVisible={isRenaming}
+        title="Rename playlist"
+        initialName={playlist.name}
+        confirmLabel="Save"
+        maxLength={PLAYLIST_NAME_MAX_LENGTH}
+        onConfirm={(name) => void renamePlaylistAsync(database, playlistId, cleanPlaylistName(name)).then(reloadAsync)}
+        onClose={() => setIsRenaming(false)}
+      />
+
+      <Modal visible={openVideo !== null} animationType="slide" onRequestClose={() => setOpenVideo(null)}>
+        <SafeAreaView style={styles.videoScreen}>
+          <View style={styles.videoTopBar}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close video" onPress={() => setOpenVideo(null)} hitSlop={12}>
+              <Icon name="close" size={26} />
+            </Pressable>
+            <Text style={styles.videoTitle} numberOfLines={1}>
+              {openVideo ? (openVideo.detail ? `${openVideo.title} · ${openVideo.detail}` : openVideo.title) : ''}
+            </Text>
+          </View>
+          <View style={styles.videoBody}>{openVideo && <VideoPlayer key={openVideo.itemId} videoPath={openVideo.mediaPath} shouldAutoPlay />}</View>
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 }
 
-/** Compact outlined button for transport and edit controls. */
-function SmallButton({
-  label,
-  onPress,
-  isDisabled = false,
-  isActive = false,
-  tintColor,
-}: {
-  label: string;
-  onPress: () => void;
-  isDisabled?: boolean;
-  isActive?: boolean;
-  tintColor?: string;
-}) {
+/** Small square edit control: up, down or remove, drawn with Views. */
+function EditButton({ label, icon, onPress, isDisabled = false }: { label: string; icon: 'up' | 'down' | 'remove'; onPress: () => void; isDisabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled, selected: isActive }}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled }}
       disabled={isDisabled}
       onPress={onPress}
       hitSlop={4}
-      style={({ pressed }) => [
-        styles.smallButton,
-        isActive && styles.smallButtonActive,
-        pressed && styles.pressed,
-        isDisabled && styles.disabled,
-      ]}
+      style={({ pressed }) => [styles.editButton, (pressed || isDisabled) && styles.dimmed]}
     >
-      <Text style={[styles.smallButtonLabel, isActive && styles.smallButtonLabelActive, tintColor ? { color: tintColor } : null]}>
-        {label}
-      </Text>
+      {icon === 'remove' ? (
+        <View style={styles.removeBar} />
+      ) : (
+        <View style={[styles.chevron, icon === 'down' && styles.chevronDown]} />
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  content: { padding: SPACING.lg, gap: SPACING.md },
-  headerAction: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
-  playerPanel: {
-    padding: SPACING.lg,
-    gap: SPACING.md,
-    borderBottomWidth: HAIRLINE_WIDTH,
-    borderBottomColor: COLORS.border,
-  },
-  nowPlaying: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
-  transportRow: { flexDirection: 'row', gap: SPACING.sm },
-  nameInput: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surface,
-    color: COLORS.textPrimary,
-    fontSize: FONT_SIZE.bodyLarge,
-  },
+  padded: { padding: SPACING.lg },
+  content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl, gap: SPACING.md },
+  headerAction: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '700' },
+  hero: { alignItems: 'center', gap: SPACING.xs, paddingTop: SPACING.sm },
+  name: { ...TYPE.screenTitle, fontSize: 28, textAlign: 'center', marginTop: SPACING.md },
+  meta: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body },
+  actionRow: { flexDirection: 'row', gap: SPACING.sm },
+  flexButton: { flex: 1 },
   emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
-  list: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
-  row: { borderBottomWidth: HAIRLINE_WIDTH, borderBottomColor: COLORS.border, paddingVertical: SPACING.sm, gap: SPACING.sm },
-  rowMain: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
-  pressed: { opacity: 0.6 },
-  disabled: { opacity: 0.35 },
-  rowIndex: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono, width: 20 },
-  rowIndexCurrent: { color: COLORS.accent },
-  rowText: { flex: 1 },
-  rowTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body },
-  rowTitleCurrent: { color: COLORS.accent, fontWeight: '600' },
-  rowDetail: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption },
-  rowMeta: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
-  editControls: { flexDirection: 'row', gap: SPACING.sm, paddingLeft: 20 + SPACING.md },
-  smallButton: {
-    paddingVertical: 6,
-    paddingHorizontal: SPACING.sm + 2,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  smallButtonActive: { borderColor: COLORS.accent, backgroundColor: COLORS.surfaceRaised },
-  smallButtonLabel: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
-  smallButtonLabelActive: { color: COLORS.accent },
-  deleteLink: { marginTop: SPACING.md },
-  deleteLabel: { color: COLORS.release, fontSize: FONT_SIZE.caption },
+  editControls: { flexDirection: 'row', gap: SPACING.xs },
+  editButton: { width: 36, height: 36, borderRadius: RADIUS.sm, backgroundColor: COLORS.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  dimmed: { opacity: 0.35 },
+  chevron: { width: 10, height: 10, borderLeftWidth: 2, borderTopWidth: 2, borderColor: COLORS.textPrimary, transform: [{ translateY: 2 }, { rotate: '45deg' }] },
+  chevronDown: { transform: [{ translateY: -2 }, { rotate: '225deg' }] },
+  removeBar: { width: 14, height: 2, borderRadius: 1, backgroundColor: COLORS.release },
+  videoScreen: { flex: 1, backgroundColor: '#000' },
+  videoTopBar: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, padding: SPACING.md },
+  videoTitle: { flex: 1, color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600' },
+  videoBody: { flex: 1, justifyContent: 'center' },
 });

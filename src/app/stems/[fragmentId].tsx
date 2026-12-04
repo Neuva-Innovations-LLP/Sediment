@@ -25,7 +25,7 @@ import { getStemVolumes, shouldResyncStem, STEM_SYNC_INTERVAL_MS, type StemChann
 import { useFocusData } from '@/hooks/use-focus-data';
 import { claimLockScreen, releaseLockScreen } from '@/services/audio-session';
 import { getAudioFileUri } from '@/services/audio-storage';
-import { PauseIcon, PlayIcon } from '@/ui/components/transport-icons';
+import { Icon } from '@/ui/icons';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING } from '@/ui/theme';
 
 /** One loaded track: its take row and its player. */
@@ -173,7 +173,7 @@ function MixerDesk({ title, tracks }: { title: string; tracks: MixerTrack[] }) {
             hitSlop={8}
             style={({ pressed }) => [styles.playButton, pressed && styles.pressed, !masterStatus.isLoaded && styles.loading]}
           >
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
+            <Icon name={isPlaying ? 'pause' : 'play'} size={24} color={COLORS.onAccent} />
           </Pressable>
           <Pressable
             style={styles.trackHitArea}

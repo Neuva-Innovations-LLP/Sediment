@@ -1,0 +1,314 @@
+/**
+ * app/now-playing.tsx
+ *
+ * The full player, opened from the mini-player: large cover, title, a
+ * scrubbable position bar, shuffle / previous / play / next / repeat, then a
+ * row of tools: speed (keeps pitch), sleep timer, lyrics and the queue.
+ * "Practice" opens the song's page, where pitch, A–B loop and the metronome
+ * live.
+ */
+
+import { useAudioPlaylistStatus } from 'expo-audio';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { formatDuration } from '@/core/labels';
+import { useCurrentTrack, useMusicPlayer, type SleepTimer } from '@/hooks/use-music-player';
+import { CoverArt } from '@/ui/components/cover-art';
+import { OptionSheet, type SheetOption } from '@/ui/components/option-sheet';
+import { ProgressBar } from '@/ui/components/progress-bar';
+import { Icon, type IconName } from '@/ui/icons';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
+
+/** Speeds offered in the speed sheet. Pitch is kept at every speed. */
+const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5] as const;
+
+/** Sleep timer lengths in minutes. */
+const SLEEP_MINUTES = [15, 30, 45, 60] as const;
+
+/** Which panel is open under the controls. */
+type Panel = 'lyrics' | 'queue';
+
+export default function NowPlayingScreen() {
+  const player = useMusicPlayer();
+  const status = useAudioPlaylistStatus(player.playlist);
+  const { track, index } = useCurrentTrack();
+  const { width: windowWidth } = useWindowDimensions();
+  const [panel, setPanel] = useState<Panel>('lyrics');
+  const [openSheet, setOpenSheet] = useState<'speed' | 'timer' | null>(null);
+
+  if (!track) {
+    return (
+      <SafeAreaView style={[styles.screen, styles.empty]}>
+        <Text style={styles.emptyText}>Nothing is playing.</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
+          <Text style={styles.link}>Close</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
+
+  const coverSize = Math.min(windowWidth - SPACING.lg * 2, 420);
+  const durationSeconds = status.duration || (track.durationMs ?? 0) / 1000;
+  const upNext = player.queue.slice(index + 1);
+
+  const speedOptions: SheetOption[] = PLAYBACK_RATES.map((rate) => ({
+    label: rate === 1 ? 'Normal' : `${rate}×`,
+    isSelected: player.playbackRate === rate,
+    onSelect: () => player.setPlaybackRate(rate),
+  }));
+  const timerOptions: SheetOption[] = [
+    ...SLEEP_MINUTES.map((minutes) => ({
+      label: `${minutes} minutes`,
+      isSelected: false,
+      onSelect: () => player.setSleepTimer({ kind: 'minutes', endsAtMs: Date.now() + minutes * 60_000 }),
+    })),
+    { label: 'End of this track', isSelected: player.sleepTimer?.kind === 'end-of-track', onSelect: () => player.setSleepTimer({ kind: 'end-of-track' }) },
+    { label: 'Off', isSelected: player.sleepTimer === null, onSelect: () => player.setSleepTimer(null) },
+  ];
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <View style={styles.topBar}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={() => router.back()} hitSlop={12} style={styles.topButton}>
+          <Icon name="chevron-down" size={28} />
+        </Pressable>
+        <View style={styles.topCenter}>
+          <Text style={TYPE.label}>Playing from</Text>
+          <Text style={styles.contextLabel} numberOfLines={1}>
+            {player.contextLabel ?? 'Sediment'}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open the song's page"
+          onPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: track.fragmentId } })}
+          hitSlop={12}
+          style={styles.topButton}
+        >
+          <Icon name="more" size={24} />
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.coverWrap}>
+          <CoverArt seed={track.fragmentId} size={coverSize} radius={RADIUS.lg} />
+        </View>
+
+        <View style={styles.titleBlock}>
+          <Text style={styles.title} numberOfLines={2}>
+            {track.title}
+          </Text>
+          {track.subtitle && <Text style={styles.subtitle}>{track.subtitle}</Text>}
+        </View>
+
+        <ProgressBar currentSeconds={status.currentTime} durationSeconds={durationSeconds} onSeek={player.seekTo} />
+
+        <View style={styles.transport}>
+          <TransportButton icon="shuffle" label="Shuffle" isActive={player.isShuffled} onPress={player.toggleShuffle} />
+          <TransportButton icon="previous" label="Previous" size={30} onPress={player.playPrevious} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={status.playing ? 'Pause' : 'Play'}
+            onPress={player.togglePlayPause}
+            style={({ pressed }) => [styles.playButton, pressed && styles.pressed]}
+          >
+            <Icon name={status.playing ? 'pause' : 'play'} size={32} color={COLORS.background} />
+          </Pressable>
+          <TransportButton icon="next" label="Next" size={30} onPress={player.playNext} isDisabled={index >= player.queue.length - 1 && player.repeatMode !== 'all'} />
+          <TransportButton
+            icon={player.repeatMode === 'one' ? 'repeat-one' : 'repeat'}
+            label={`Repeat ${player.repeatMode}`}
+            isActive={player.repeatMode !== 'off'}
+            onPress={player.cycleRepeat}
+          />
+        </View>
+
+        <View style={styles.toolRow}>
+          <ToolChip icon="speed" label={player.playbackRate === 1 ? 'Speed' : `${player.playbackRate}×`} isActive={player.playbackRate !== 1} onPress={() => setOpenSheet('speed')} />
+          <ToolChip icon="timer" label={formatSleepTimer(player.sleepTimer)} isActive={player.sleepTimer !== null} onPress={() => setOpenSheet('timer')} />
+          <ToolChip icon="lyrics" label="Lyrics" isActive={panel === 'lyrics'} onPress={() => setPanel('lyrics')} />
+          <ToolChip icon="queue" label="Up next" isActive={panel === 'queue'} onPress={() => setPanel('queue')} />
+        </View>
+
+        {panel === 'lyrics' && (
+          <View style={styles.panel}>
+            {track.lyrics ? (
+              <Text style={styles.lyrics} selectable>
+                {track.lyrics}
+              </Text>
+            ) : (
+              <Text style={styles.emptyText}>No lyrics for this song. Add them on its page.</Text>
+            )}
+          </View>
+        )}
+
+        {panel === 'queue' && (
+          <View style={styles.panel}>
+            {upNext.length === 0 ? (
+              <Text style={styles.emptyText}>{player.repeatMode === 'all' ? 'The queue starts again after this.' : 'This is the last track.'}</Text>
+            ) : (
+              upNext.map((queuedTrack, offset) => (
+                <Pressable
+                  key={`${queuedTrack.trackId}-${offset}`}
+                  accessibilityRole="button"
+                  onPress={() => player.skipToIndex(index + 1 + offset)}
+                  style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}
+                >
+                  <CoverArt seed={queuedTrack.fragmentId} size={40} />
+                  <View style={styles.queueText}>
+                    <Text style={styles.queueTitle} numberOfLines={1}>
+                      {queuedTrack.title}
+                    </Text>
+                    {queuedTrack.subtitle && (
+                      <Text style={styles.queueSubtitle} numberOfLines={1}>
+                        {queuedTrack.subtitle}
+                      </Text>
+                    )}
+                  </View>
+                  <Text style={styles.queueDuration}>{queuedTrack.durationMs !== null ? formatDuration(queuedTrack.durationMs) : ''}</Text>
+                </Pressable>
+              ))
+            )}
+          </View>
+        )}
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: track.fragmentId } })}
+          style={({ pressed }) => [styles.practiceLink, pressed && styles.pressed]}
+        >
+          <View style={styles.practiceText}>
+            <Text style={styles.practiceTitle}>Practice this song</Text>
+            <Text style={styles.practiceHint}>Pitch, A–B loop and metronome on the song’s page</Text>
+          </View>
+          <Icon name="chevron-right" size={20} color={COLORS.textSecondary} />
+        </Pressable>
+      </ScrollView>
+
+      <OptionSheet isVisible={openSheet === 'speed'} title="Speed" note="Pitch stays the same at every speed." options={speedOptions} onClose={() => setOpenSheet(null)} />
+      <OptionSheet isVisible={openSheet === 'timer'} title="Sleep timer" note="Playback pauses when the timer ends." options={timerOptions} onClose={() => setOpenSheet(null)} />
+    </SafeAreaView>
+  );
+}
+
+/** "Timer", "Ends 23:40" or "After track". */
+function formatSleepTimer(sleepTimer: SleepTimer): string {
+  if (sleepTimer === null) return 'Timer';
+  if (sleepTimer.kind === 'end-of-track') return 'After track';
+  const endsAt = new Date(sleepTimer.endsAtMs);
+  return `Until ${endsAt.getHours().toString().padStart(2, '0')}:${endsAt.getMinutes().toString().padStart(2, '0')}`;
+}
+
+/** Secondary transport control; shows an accent dot when active. */
+function TransportButton({
+  icon,
+  label,
+  onPress,
+  isActive = false,
+  isDisabled = false,
+  size = 24,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  isActive?: boolean;
+  isDisabled?: boolean;
+  size?: number;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: isActive, disabled: isDisabled }}
+      onPress={onPress}
+      disabled={isDisabled}
+      hitSlop={10}
+      style={({ pressed }) => [styles.transportButton, (pressed || isDisabled) && styles.dimmed]}
+    >
+      <Icon name={icon} size={size} color={isActive ? COLORS.accent : COLORS.textPrimary} />
+      <View style={[styles.activeDot, !isActive && styles.hidden]} />
+    </Pressable>
+  );
+}
+
+/** Small icon + label button in the tools row. */
+function ToolChip({ icon, label, isActive, onPress }: { icon: IconName; label: string; isActive: boolean; onPress: () => void }) {
+  const color = isActive ? COLORS.accent : COLORS.textSecondary;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: isActive }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.toolChip, pressed && styles.pressed]}
+    >
+      <Icon name={icon} size={20} color={color} />
+      <Text style={[styles.toolLabel, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const PLAY_BUTTON_SIZE = 72;
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: COLORS.background },
+  empty: { alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
+  topButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  topCenter: { flex: 1, alignItems: 'center', gap: 2 },
+  contextLabel: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600' },
+  content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl, gap: SPACING.md },
+  coverWrap: { alignItems: 'center', marginTop: SPACING.sm },
+  titleBlock: { gap: 4, marginTop: SPACING.md },
+  title: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: COLORS.textSecondary, fontSize: FONT_SIZE.bodyLarge, fontFamily: FONT_FAMILY.mono },
+  transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  transportButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  dimmed: { opacity: 0.4 },
+  activeDot: { position: 'absolute', bottom: 2, width: 4, height: 4, borderRadius: 2, backgroundColor: COLORS.accent },
+  hidden: { opacity: 0 },
+  playButton: {
+    width: PLAY_BUTTON_SIZE,
+    height: PLAY_BUTTON_SIZE,
+    borderRadius: PLAY_BUTTON_SIZE / 2,
+    backgroundColor: COLORS.textPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { opacity: 0.7 },
+  toolRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
+  toolChip: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: SPACING.sm + 2,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surface,
+  },
+  toolLabel: { fontSize: 11, fontWeight: '600' },
+  panel: { backgroundColor: COLORS.surface, borderRadius: RADIUS.lg, padding: SPACING.lg, gap: SPACING.sm },
+  lyrics: { color: COLORS.textPrimary, fontSize: 19, lineHeight: 30, fontWeight: '600' },
+  emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
+  link: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
+  queueRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingVertical: SPACING.xs + 2 },
+  queueText: { flex: 1 },
+  queueTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600' },
+  queueSubtitle: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption },
+  queueDuration: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
+  practiceLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingVertical: SPACING.md,
+    borderTopWidth: HAIRLINE_WIDTH,
+    borderTopColor: COLORS.border,
+    marginTop: SPACING.sm,
+  },
+  practiceText: { flex: 1, gap: 2 },
+  practiceTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '700' },
+  practiceHint: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1 },
+});

@@ -17,7 +17,7 @@ import type { PlaylistTarget } from '@/ui/components/add-to-playlist-sheet';
 import { AppButton } from '@/ui/components/app-button';
 import { reportFailedFiles } from '@/ui/components/stems-section';
 import { VideoPlayer } from '@/ui/components/video-player';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, TYPE } from '@/ui/theme';
 
 interface VideosSectionProps {
   fragment: Fragment;
@@ -110,7 +110,7 @@ export function VideosSection({ fragment, videos, nowMs, onChangedAsync, onAddTo
 
 const styles = StyleSheet.create({
   section: { gap: SPACING.sm, marginTop: SPACING.md },
-  heading: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
+  heading: { ...TYPE.sectionTitle },
   list: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
   row: { borderBottomWidth: HAIRLINE_WIDTH, borderBottomColor: COLORS.border },
   rowHeader: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.md, paddingVertical: SPACING.md - 2 },
