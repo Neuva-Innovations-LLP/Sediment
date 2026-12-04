@@ -20,6 +20,13 @@ Android release build without the INTERNET permission:
 SEDIMENT_RELEASE=1 npx expo prebuild --clean
 ```
 
+## Branches
+
+- **`main`**: open development. Pull requests go here.
+- **`release`**: the version on the Play Store. Only maintainer-tested changes.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Docs
 
 | Doc | What's in it |
