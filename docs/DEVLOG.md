@@ -327,3 +327,32 @@
 - Decide on background playback (lock-screen controls), which needs a development build.
 
 ---
+
+## 2026-12-04 · Entry 012 · Background playback and lock-screen controls for Listen
+
+**Context**
+- The user asked for Listen to keep playing with the screen off. Expo Go can't fully test this, so it ships with a development build setup.
+
+**What changed**
+- `app.json`: the expo-audio plugin now sets `enableBackgroundPlayback: true`. Android gets `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and expo-audio's `AudioControlsService`. iOS gets the `audio` background mode. Background *recording* stays off. Checked with `npx expo config --type introspect`. With `SEDIMENT_RELEASE=1`, `INTERNET` is still removed.
+- Listen now plays through expo-audio's native **AudioPlaylist** (`useAudioPlaylist`), replacing the single player that JavaScript swapped tracks into.
+  - Why: the playlist advances natively, so the queue keeps going while JavaScript is paused in the background.
+  - Lock-screen and notification next/previous drive the playlist directly.
+  - The current index now comes from the playlist status. The JS track-end listener and index ref are gone.
+- Lock-screen controls: the first Play claims them with `setActiveForLockScreen` (title · take name, "Sediment", source tab as album; next/previous shown, seek buttons hidden). The title follows the current track via `updateLockScreenMetadata`, and leaving the screen clears it. All three calls are wrapped, because Expo Go lacks parts of the media session: there it plays without lock-screen controls.
+- Audio mode: Listen sets `shouldPlayInBackground: true` and `interruptionMode: 'doNotMix'` (which lock-screen controls require) while open. On leaving, it restores foreground-only `mixWithOthers`. Background audio is never on anywhere else in the app.
+- Privacy Policy: the Permissions section now describes background audio and the playback notification. `docs/legal/` regenerated.
+- Builds: added `expo-dev-client` (licence list regenerated, now 20 packages) and `eas.json`. The profiles are `development` (dev client, internal APK), `preview` (release APK with `SEDIMENT_RELEASE=1`) and `production` (`SEDIMENT_RELEASE=1`).
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 11 suites / 97 tests passing · `npx expo-doctor` 20/20 · `npx expo export --platform android` bundles.
+- **Not yet run on a device.** Background playback can only be verified in a development or preview build.
+
+**Next**
+- The user builds with `npx eas-cli@latest build --profile development --platform android`, installs the APK, then runs `npx expo start --dev-client`. Check:
+  - playback continues with the screen locked and moves to the next track
+  - lock-screen next/previous work
+  - leaving Listen stops playback and removes the notification
+- First run of `eas build` will link the project to an Expo account (adds `extra.eas.projectId` to app.json); commit that change.
+
+---

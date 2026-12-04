@@ -9,14 +9,21 @@
  * - Last 3 days : recent captures
  * - Shuffle     : random ideas from the Sink, one at a time, list hidden
  *
- * Playback runs while the screen is open (background playback is off in
- * app.json). One expo-audio player is reused: each track replaces the source.
+ * Playback keeps going with the screen off or the app in the background, with
+ * play/pause/next/previous on the lock screen and in the Android notification.
+ * It uses expo-audio's native AudioPlaylist rather than a single player that
+ * JavaScript swaps tracks into: the playlist advances natively, so the queue
+ * continues even while JavaScript is paused in the background.
+ *
+ * Background audio is switched on only while this screen is open; leaving it
+ * stops playback and puts the app back into foreground-only, mix-with-others
+ * audio. Needs a development or store build: Expo Go doesn't support it fully.
  */
 
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlaylist, useAudioPlaylistStatus, type AudioMetadata, type AudioPlaylist } from 'expo-audio';
 import { router } from 'expo-router';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { formatDuration, formatRelativeAge } from '@/core/labels';
@@ -47,10 +54,19 @@ const EMPTY_MESSAGES: Record<ListenSource, string> = {
 /** How many upcoming tracks to list (not used for Shuffle, which keeps the list hidden). */
 const UP_NEXT_COUNT = 5;
 
+/** "Previous" restarts the current track instead when it has played longer than this. */
+const RESTART_THRESHOLD_SECONDS = 3;
+
 /** Loads everything and builds the queue for a source, keeping only tracks whose file exists. */
 async function loadQueueAsync(database: SQLiteDatabase, source: ListenSource): Promise<ListenTrack[]> {
   const [fragments, takes] = await Promise.all([getAllFragmentsAsync(database), getAllTakesAsync(database)]);
   return buildListenQueue(source, fragments, takes, Date.now(), Math.random).filter((track) => doesAudioFileExist(track.audioPath));
+}
+
+/** What the lock screen and notification show for a track. */
+function getLockScreenMetadata(track: ListenTrack, sourceLabel: string): AudioMetadata {
+  const title = track.fragment.title ?? 'Untitled';
+  return { title: track.takeName ? `${title} · ${track.takeName}` : title, artist: 'Sediment', albumTitle: sourceLabel };
 }
 
 export default function ListenScreen() {
@@ -58,15 +74,38 @@ export default function ListenScreen() {
   const nowMs = useNowMs();
   const [source, setSource] = useState<ListenSource>('workbench');
   const [queue, setQueue] = useState<ListenTrack[] | null>(null);
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [hasFinishedQueue, setHasFinishedQueue] = useState(false);
-  // Once the user presses play, later tracks start on their own.
-  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [hasClaimedLockScreen, setHasClaimedLockScreen] = useState(false);
   const [trackWidth, setTrackWidth] = useState(0);
 
-  const player = useAudioPlayer();
-  const playerStatus = useAudioPlayerStatus(player);
+  const playlist = useAudioPlaylist({ loop: 'none' });
+  const playerStatus = useAudioPlaylistStatus(playlist);
+  const queueLength = queue?.length ?? 0;
+  // The playlist owns the position; clamp in case its status lags a queue swap by one update.
+  const trackIndex = queueLength > 0 ? Math.min(Math.max(playerStatus.currentIndex, 0), queueLength - 1) : 0;
   const currentTrack = queue?.[trackIndex] ?? null;
+  const sourceLabel = LISTEN_SOURCES.find((tab) => tab.source === source)?.label ?? 'Listen';
+
+  // Background audio only while this screen is open.
+  useEffect(() => {
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      allowsRecording: false,
+      shouldPlayInBackground: true,
+      // Lock-screen controls need exclusive audio focus.
+      interruptionMode: 'doNotMix',
+    });
+    return () => {
+      void setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: false,
+        shouldPlayInBackground: false,
+        interruptionMode: 'mixWithOthers',
+      });
+    };
+  }, []);
+
+  // Clear the lock screen when leaving (the hook then releases the playlist itself).
+  useEffect(() => () => clearLockScreen(playlist), [playlist]);
 
   // (Re)build the queue whenever the source changes.
   useEffect(() => {
@@ -74,9 +113,8 @@ export default function ListenScreen() {
     loadQueueAsync(database, source)
       .then((loadedQueue) => {
         if (isCancelled) return;
+        loadQueueIntoPlaylist(playlist, loadedQueue);
         setQueue(loadedQueue);
-        setTrackIndex(0);
-        setHasFinishedQueue(false);
       })
       .catch((caughtError: unknown) => {
         console.warn('[listen] could not build queue:', caughtError);
@@ -85,77 +123,51 @@ export default function ListenScreen() {
     return () => {
       isCancelled = true;
     };
-  }, [database, source]);
+  }, [database, playlist, source]);
 
-  // Load the current track into the player.
-  const currentAudioPath = currentTrack?.audioPath ?? null;
+  // Keep the lock screen's title in step with the current track.
+  const currentTrackId = currentTrack?.trackId ?? null;
   useEffect(() => {
-    if (!currentAudioPath) {
-      player.pause();
-      return;
-    }
-    player.replace({ uri: getAudioFileUri(currentAudioPath) });
-    if (isAutoPlaying) player.play();
-    // isAutoPlaying is read once per track change on purpose; toggling it must not reload the track.
+    if (!hasClaimedLockScreen || !currentTrack) return;
+    updateLockScreen(playlist, getLockScreenMetadata(currentTrack, sourceLabel));
+    // currentTrack is identified by currentTrackId; the object itself changes identity on every queue load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player, currentAudioPath, trackIndex]);
+  }, [playlist, hasClaimedLockScreen, currentTrackId, sourceLabel]);
 
-  // The status listener below outlives renders, so it reads the current index from a ref.
-  const trackIndexRef = useRef(0);
-  useEffect(() => {
-    trackIndexRef.current = trackIndex;
-  }, [trackIndex]);
-
-  // Advance when a track ends; stop after the last one.
-  const queueLength = queue?.length ?? 0;
-  useEffect(() => {
-    const statusSubscription = player.addListener('playbackStatusUpdate', (status) => {
-      if (!status.didJustFinish) return;
-      const finishedIndex = trackIndexRef.current;
-      if (finishedIndex + 1 < queueLength) {
-        setTrackIndex(finishedIndex + 1);
-      } else {
-        setHasFinishedQueue(true);
-      }
-    });
-    return () => statusSubscription.remove();
-  }, [player, queueLength]);
+  const isAtEndOfQueue =
+    trackIndex === queueLength - 1 && !playerStatus.playing && playerStatus.duration > 0 && playerStatus.currentTime >= playerStatus.duration - 0.3;
 
   const togglePlayback = () => {
     if (!currentTrack) return;
     if (playerStatus.playing) {
-      player.pause();
+      playlist.pause();
       return;
     }
-    if (hasFinishedQueue) {
-      // Start the queue again from the top.
-      setHasFinishedQueue(false);
-      setIsAutoPlaying(true);
-      if (trackIndex === 0) {
-        void player.seekTo(0);
-        player.play();
-      } else {
-        setTrackIndex(0);
-      }
-      return;
+    if (!hasClaimedLockScreen) {
+      // The first play hands the lock screen and notification controls to this playlist.
+      claimLockScreen(playlist, getLockScreenMetadata(currentTrack, sourceLabel));
+      setHasClaimedLockScreen(true);
     }
-    setIsAutoPlaying(true);
-    player.play();
+    if (isAtEndOfQueue) {
+      // Finished: start the queue again from the top.
+      playlist.skipTo(0);
+      void playlist.seekTo(0);
+    }
+    playlist.play();
   };
 
   const skipTo = (nextIndex: number) => {
-    if (!queue || nextIndex < 0 || nextIndex >= queue.length) return;
-    setHasFinishedQueue(false);
-    setTrackIndex(nextIndex);
+    if (nextIndex < 0 || nextIndex >= queueLength) return;
+    playlist.skipTo(nextIndex);
   };
 
   const goBack = () => {
-    // Like most players: past 3 seconds, "previous" restarts the current track.
-    if (playerStatus.currentTime > 3 || trackIndex === 0) {
-      void player.seekTo(0);
+    // Like most players: past a few seconds, "previous" restarts the current track.
+    if (playerStatus.currentTime > RESTART_THRESHOLD_SECONDS || trackIndex === 0) {
+      void playlist.seekTo(0);
       return;
     }
-    skipTo(trackIndex - 1);
+    playlist.previous();
   };
 
   const durationSeconds = playerStatus.duration || (currentTrack?.durationMs ? currentTrack.durationMs / 1000 : 0);
@@ -163,7 +175,7 @@ export default function ListenScreen() {
 
   const seekToTouch = (event: GestureResponderEvent) => {
     if (trackWidth <= 0 || durationSeconds <= 0) return;
-    void player.seekTo(Math.min(1, Math.max(0, event.nativeEvent.locationX / trackWidth)) * durationSeconds);
+    void playlist.seekTo(Math.min(1, Math.max(0, event.nativeEvent.locationX / trackWidth)) * durationSeconds);
   };
 
   return (
@@ -287,6 +299,49 @@ export default function ListenScreen() {
       )}
     </ScrollView>
   );
+}
+
+/** Replaces the playlist's tracks with a new queue, positioned at the first track. */
+function loadQueueIntoPlaylist(playlist: AudioPlaylist, queue: readonly ListenTrack[]): void {
+  playlist.pause();
+  playlist.clear();
+  for (const track of queue) playlist.add({ uri: getAudioFileUri(track.audioPath) });
+  if (queue.length > 0) playlist.skipTo(0);
+}
+
+/**
+ * Lock-screen helpers. Wrapped because Expo Go lacks parts of the native media
+ * session; there the screen still plays, just without lock-screen controls.
+ */
+function claimLockScreen(playlist: AudioPlaylist, metadata: AudioMetadata): void {
+  try {
+    playlist.setActiveForLockScreen(true, metadata, {
+      showNextTrack: true,
+      showPreviousTrack: true,
+      showSeekForward: false,
+      showSeekBackward: false,
+    });
+  } catch (caughtError) {
+    console.warn('[listen] lock-screen controls unavailable:', caughtError);
+  }
+}
+
+/** Updates the lock-screen title. See claimLockScreen. */
+function updateLockScreen(playlist: AudioPlaylist, metadata: AudioMetadata): void {
+  try {
+    playlist.updateLockScreenMetadata(metadata);
+  } catch (caughtError) {
+    console.warn('[listen] lock-screen update failed:', caughtError);
+  }
+}
+
+/** Removes this playlist from the lock screen. See claimLockScreen. */
+function clearLockScreen(playlist: AudioPlaylist): void {
+  try {
+    playlist.clearLockScreenControls();
+  } catch {
+    // Already gone, or not supported (Expo Go).
+  }
 }
 
 /** Play triangle. */

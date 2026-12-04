@@ -41,7 +41,7 @@
         "expo-audio",
         {
           "microphonePermission": "Sediment records your hummed ideas and voice memos. Audio never leaves your device.",
-          "enableBackgroundPlayback": false,
+          "enableBackgroundPlayback": true,
           "enableBackgroundRecording": false
         }
       ],

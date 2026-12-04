@@ -80,6 +80,7 @@ const PRIVACY_POLICY: LegalDocument = {
       paragraphs: [
         'Microphone: used only while the recording screen is open.',
         'Notifications: one optional daily reminder, scheduled on your phone. You can turn it off in Settings.',
+        'Background audio: while the Listen screen is playing, audio continues with the screen off and the phone shows playback controls on the lock screen (on Android, as a media notification). Playback stops when you leave the Listen screen.',
         'Files: Sediment opens only the files or folder you pick, for importing recordings, restoring a backup or saving backups.',
       ],
     },

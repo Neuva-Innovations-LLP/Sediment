@@ -45,7 +45,7 @@ Import rule: a layer may only import from layers **below** it.
 | Audio files | `src/core/audio-files.ts` | Audio file names, extensions, MIME types |
 | Sink engine | `src/engines/sink-engine.ts` | Which layer a fragment is in; layer counts |
 | Resurface engine | `src/engines/resurface-engine.ts` | Eligibility, scoring, weighted pick, effect of each decision |
-| Listen queue | `src/engines/listen-queue.ts` | Play queues for Listen: Workbench, last 3 days, Sink shuffle |
+| Listen queue | `src/engines/listen-queue.ts` | Play queues for Listen: Workbench, last 3 days, Sink shuffle (played by a native AudioPlaylist with lock-screen controls) |
 | Database | `src/data/database.ts`, `src/data/migrations.ts` | Opens SQLite, runs versioned migrations |
 | Repositories | `src/data/*-repository.ts`, `src/data/row-mappers.ts` | All SQL; snake_case rows ⇄ camelCase types |
 | Audio storage | `src/services/audio-storage.ts` | Fragment folders and audio files (relative paths) |
@@ -75,5 +75,5 @@ Import rule: a layer may only import from layers **below** it.
 
 | Platform | Mechanism |
 |---|---|
-| Android | `plugins/with-no-internet.js` removes `INTERNET` + `ACCESS_NETWORK_STATE` from release manifests (`SEDIMENT_RELEASE=1`); `app.json` blocks overlay and legacy storage permissions; expo-audio background services are off |
+| Android | `plugins/with-no-internet.js` removes `INTERNET` + `ACCESS_NETWORK_STATE` from release manifests (`SEDIMENT_RELEASE=1`); `app.json` blocks overlay and legacy storage permissions; expo-audio background recording is off; background playback (media foreground service) is on for the Listen screen only |
 | All | `src/__tests__/no-network.test.ts` fails if network APIs appear in `src/` |
