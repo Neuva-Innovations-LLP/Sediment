@@ -34,8 +34,8 @@ export interface Fragment {
   title: string | null;
   /** Lyric or note text (markdown), if any. */
   body: string | null;
-  /** Absolute file URI of the main recording, if any. */
-  audioUri: string | null;
+  /** Path of the main recording relative to the app's document directory (e.g. "fragments/<id>/original.m4a"), if any. Relative because iOS changes the absolute container path between app updates. */
+  audioPath: string | null;
   /** Recording length in ms, if audio. */
   durationMs: number | null;
   state: FragmentState;
@@ -80,7 +80,7 @@ export interface NewFragmentInput {
   kind: FragmentKind;
   title?: string | null;
   body?: string | null;
-  audioUri?: string | null;
+  audioPath?: string | null;
   durationMs?: number | null;
   isImported?: boolean;
 }

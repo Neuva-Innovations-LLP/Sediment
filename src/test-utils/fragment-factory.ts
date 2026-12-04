@@ -19,7 +19,7 @@ export function makeFragment(overrides: Partial<Fragment> = {}): Fragment {
     kind: 'audio',
     title: null,
     body: null,
-    audioUri: 'file:///fragments/test/original.m4a',
+    audioPath: 'fragments/test/original.m4a',
     durationMs: 15000,
     state: 'sinking',
     createdAt,

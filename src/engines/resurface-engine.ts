@@ -102,7 +102,7 @@ export function scoreFragment(fragment: Fragment, nowMs: number): number {
   // Floor of 0.05 so a very young fragment still has a (small) chance when it's eligible.
   let score = Math.max(0.05, Math.log(1 + ageDays / 30));
   if (fragment.surfaceCount === 0) score *= 2.0;
-  if (fragment.audioUri !== null) score *= 1.2;
+  if (fragment.audioPath !== null) score *= 1.2;
   if (fragment.durationMs !== null && fragment.durationMs < ACCIDENTAL_RECORDING_MS) score *= 0.3;
   return score;
 }

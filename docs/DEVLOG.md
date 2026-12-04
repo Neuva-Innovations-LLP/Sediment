@@ -111,3 +111,37 @@
 - Iteration 4: services (audio storage, capture, playback) and the real screens: Sink home, Capture, Resurface, Workbench, Fragment detail.
 
 ---
+
+## 2026-12-04 · Entry 005 · Iteration 4: Services, components and the real screens
+
+**What was done**
+- **Schema change before first release:** `audio_uri` → `audio_path` (`audioUri` → `audioPath` in code). The database now stores the audio location *relative to the document directory* (`fragments/<id>/original.m4a`). Reason: iOS changes the app's absolute container path between updates, so absolute URIs would break playback after an update. Migration 1 was edited directly because it had never shipped; from now on migrations are append-only.
+- `src/services/audio-storage.ts` (expo-file-system `File` / `Directory` / `Paths` API, SDK 58): save a finished recording into its fragment folder, copy an imported file, write/read raw bytes (for backups), delete a fragment folder, discard a temp recording, resolve a relative path into a playable URI.
+- `src/services/fragment-service.ts`: use cases that combine repository + engine + files:
+  - capture: `createAudioFragmentAsync` (file moved first, then row inserted), `createTextFragmentAsync`
+  - resurfacing: `startResurfaceSessionAsync` (pick → log impression with score/propensity → mark shown, in one transaction), `decideOnCardAsync` (applies the engine's decision patch + records the decision; reports "workbench full")
+  - `returnToSinkAsync`, `releaseFragmentAsync`, `restoreFragmentAsync`, `saveFragmentTextAsync` (adding a note to a hum makes it 'mixed'), `touchFragmentAsync`, `purgeExpiredReleasedAsync` (deletes rows + audio after 30 days)
+- `src/hooks/use-focus-data.ts`: reload-on-focus data hook (ignores stale results).
+- `src/hooks/use-now.ts`: `useNowMs()` reads the clock once per screen (React render must be pure).
+- UI components: `AppButton` (primary / secondary / ghost, tint colour, 48dp touch target), `AudioPlayerBar` (expo-audio player with progress and time), `SinkColumn` (four depth bands with counts and slowly sinking particles, built-in Animated API), `FragmentRow`.
+- Screens:
+  - `index` (the Sink): water column, Dive button, Workbench n/5 button, Surface list (last 3 days only), bottom capture bar (big record button + "Line"). Purges expired released ideas on open.
+  - `capture`: **recording starts as soon as the screen opens** (one-tap promise), live timer + level meter, Stop → optional note → "Let it sink" / Discard. Mono AAC 64 kbps (~0.5 MB/min). Swiping the modal away discards an unsaved take. Text mode opens the keyboard straight away.
+  - `resurface`: one card at a time ("Back from the Abyss · 8 months ago · date/time"), player, text, four decisions (Rescue / Let it sink / Combine / Release), "workbench full" alert, empty and finished states.
+  - `workbench`: rescued ideas with "n of 5 slots used".
+  - `fragment/[fragmentId]`: edit title and text (saved on blur), play, and Sink it / Release / Restore depending on state; shows the deletion countdown for released ideas.
+  - Root layout: `<SQLiteProvider>` with Suspense runs migrations before any screen; default audio mode = playback, silent-switch friendly.
+- Linting: added `eslint` + `eslint-config-expo` (flat config in `eslint.config.js`). Fixed what it found: typographic apostrophes in JSX text, no `Date.now()` during render (now `useNowMs`), no ref reads during render in `SinkColumn` (animated value kept in `useState`), and the fragment editor is a child component keyed by id instead of copying props into state inside an effect.
+
+**Decisions**
+- The capture review step has no playback preview yet (the player resolves stored relative paths; the temp take is an absolute URI). Small follow-up.
+- 'Combine' saves the idea to the Workbench for now; the linking UI is a later iteration.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 5 suites / 53 tests passing.
+- Not yet run on a device or emulator.
+
+**Next**
+- Iteration 5: Settings screen, daily Tide notification, ZIP backup/restore, audio import, released-ideas list.
+
+---

@@ -31,7 +31,7 @@ export const MIGRATIONS: readonly Migration[] = [
         kind             TEXT NOT NULL CHECK (kind IN ('audio', 'text', 'mixed')),
         title            TEXT,
         body             TEXT,
-        audio_uri        TEXT,
+        audio_path       TEXT,
         duration_ms      INTEGER,
         state            TEXT NOT NULL DEFAULT 'sinking' CHECK (state IN ('sinking', 'workbench', 'released')),
         created_at       INTEGER NOT NULL,

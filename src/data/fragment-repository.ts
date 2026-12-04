@@ -21,7 +21,7 @@ export function buildNewFragment(input: NewFragmentInput, nowMs: number, fragmen
     kind: input.kind,
     title: input.title ?? createAutoTitle(input.kind, nowMs),
     body: input.body ?? null,
-    audioUri: input.audioUri ?? null,
+    audioPath: input.audioPath ?? null,
     durationMs: input.durationMs ?? null,
     state: 'sinking',
     createdAt: nowMs,
@@ -44,7 +44,7 @@ export async function insertFragmentAsync(
   const row = fragmentToRow(fragment);
   await database.runAsync(
     `INSERT ${ignoreExisting ? 'OR IGNORE' : ''} INTO fragments (
-      id, kind, title, body, audio_uri, duration_ms, state, created_at, last_touched_at,
+      id, kind, title, body, audio_path, duration_ms, state, created_at, last_touched_at,
       last_surfaced_at, next_surface_at, surface_count, sink_level, released_at, is_imported
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -52,7 +52,7 @@ export async function insertFragmentAsync(
       row.kind,
       row.title,
       row.body,
-      row.audio_uri,
+      row.audio_path,
       row.duration_ms,
       row.state,
       row.created_at,

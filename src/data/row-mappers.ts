@@ -13,7 +13,7 @@ export interface FragmentRow {
   kind: string;
   title: string | null;
   body: string | null;
-  audio_uri: string | null;
+  audio_path: string | null;
   duration_ms: number | null;
   state: string;
   created_at: number;
@@ -46,7 +46,7 @@ export function rowToFragment(row: FragmentRow): Fragment {
     kind: row.kind as FragmentKind,
     title: row.title,
     body: row.body,
-    audioUri: row.audio_uri,
+    audioPath: row.audio_path,
     durationMs: row.duration_ms,
     state: row.state as FragmentState,
     createdAt: row.created_at,
@@ -67,7 +67,7 @@ export function fragmentToRow(fragment: Fragment): FragmentRow {
     kind: fragment.kind,
     title: fragment.title,
     body: fragment.body,
-    audio_uri: fragment.audioUri,
+    audio_path: fragment.audioPath,
     duration_ms: fragment.durationMs,
     state: fragment.state,
     created_at: fragment.createdAt,
@@ -115,7 +115,7 @@ export const FRAGMENT_COLUMN_NAMES: Record<keyof Fragment, keyof FragmentRow> = 
   kind: 'kind',
   title: 'title',
   body: 'body',
-  audioUri: 'audio_uri',
+  audioPath: 'audio_path',
   durationMs: 'duration_ms',
   state: 'state',
   createdAt: 'created_at',
