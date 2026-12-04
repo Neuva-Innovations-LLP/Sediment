@@ -1,0 +1,72 @@
+/**
+ * data/settings-repository.ts
+ *
+ * Typed access to the key/value `settings` table. Values are stored as JSON
+ * strings so numbers and booleans round-trip without extra columns.
+ */
+
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { DEFAULT_TIDE_HOUR, DEFAULT_TIDE_MINUTE } from '@/core/constants';
+
+/** Every setting the app stores, with its value type. */
+export interface AppSettings {
+  /** Hour (0–23) of the daily Tide notification. */
+  tideHour: number;
+  /** Minute (0–59) of the daily Tide notification. */
+  tideMinute: number;
+  /** Whether the daily Tide notification is on. */
+  isTideEnabled: boolean;
+  /** URI of the folder the user picked for backups (null = use the share sheet). */
+  backupFolderUri: string | null;
+  /** Epoch ms of the last successful backup (null = never). */
+  lastBackupAt: number | null;
+}
+
+/** Values used when a setting has never been saved. */
+export const DEFAULT_SETTINGS: AppSettings = {
+  tideHour: DEFAULT_TIDE_HOUR,
+  tideMinute: DEFAULT_TIDE_MINUTE,
+  isTideEnabled: true,
+  backupFolderUri: null,
+  lastBackupAt: null,
+};
+
+/** Database key for each setting (snake_case, per conventions). */
+const SETTING_KEYS: Record<keyof AppSettings, string> = {
+  tideHour: 'tide_hour',
+  tideMinute: 'tide_minute',
+  isTideEnabled: 'is_tide_enabled',
+  backupFolderUri: 'backup_folder_uri',
+  lastBackupAt: 'last_backup_at',
+};
+
+/** Loads all settings, filling gaps with defaults. Unreadable values fall back to the default too. */
+export async function getSettingsAsync(database: SQLiteDatabase): Promise<AppSettings> {
+  const rows = await database.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings');
+  const storedValues = new Map(rows.map((row) => [row.key, row.value]));
+
+  const settings: AppSettings = { ...DEFAULT_SETTINGS };
+  for (const settingName of Object.keys(SETTING_KEYS) as (keyof AppSettings)[]) {
+    const storedValue = storedValues.get(SETTING_KEYS[settingName]);
+    if (storedValue === undefined) continue;
+    try {
+      (settings as unknown as Record<string, unknown>)[settingName] = JSON.parse(storedValue);
+    } catch {
+      // A corrupted value must never stop the app from opening; keep the default.
+    }
+  }
+  return settings;
+}
+
+/** Saves one setting. */
+export async function setSettingAsync<SettingName extends keyof AppSettings>(
+  database: SQLiteDatabase,
+  settingName: SettingName,
+  value: AppSettings[SettingName]
+): Promise<void> {
+  await database.runAsync(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    [SETTING_KEYS[settingName], JSON.stringify(value)]
+  );
+}

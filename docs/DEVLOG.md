@@ -83,3 +83,31 @@
 - Iteration 3: data layer: SQLite migrations, fragment / impression / settings repositories.
 
 ---
+
+## 2026-12-04 · Entry 004 · Iteration 3: Data layer (SQLite)
+
+**What was done**
+- `src/data/migrations.ts`: versioned migrations tracked with `PRAGMA user_version`; each runs in a transaction. Migration 1 creates:
+  - `fragments` (CHECK constraints on `kind` and `state`, index on `(state, next_surface_at)`)
+  - `impressions` (FK to fragments with `ON DELETE CASCADE`, index on `fragment_id`)
+  - `settings` (key/value)
+  - Turns on WAL journal mode and foreign keys at every launch.
+- `src/data/row-mappers.ts`: pure row ⇄ domain mapping (snake_case ⇄ camelCase, 0/1 ⇄ boolean) and `buildFragmentUpdate()`, which turns a partial Fragment into a safe `SET` clause (column names only come from a fixed map).
+- `src/data/fragment-repository.ts`: `buildNewFragment` (auto title, first surface time), insert (with optional `OR IGNORE` for restore-merge), update, delete, get one, get all, get by state, count by state.
+- `src/data/impression-repository.ts`: insert, record decision, count (drives the onboarding exception), get all (backup).
+- `src/data/settings-repository.ts`: typed `AppSettings` (Tide time, Tide on/off, backup folder, last backup time) stored as JSON values with defaults; corrupted values fall back to the default instead of crashing.
+- `src/data/database.ts`: `DATABASE_NAME = 'sediment.db'` + re-export of the migrator for `<SQLiteProvider onInit>`.
+- Tests: `src/data/__tests__/row-mappers.test.ts` (round trips, update builder, new-fragment defaults, migration numbering).
+
+**Decisions**
+- Repositories take the database as their first parameter instead of importing a global. This keeps them usable from screens (`useSQLiteContext()`), from services (backup) and later from background tasks.
+- SQLite itself isn't exercised in Jest (it's a native module). The pure mapping is tested; real queries are checked by running the app.
+
+**Checks**
+- `npx tsc --noEmit` passes.
+- `npx jest`: 5 suites, 53 tests passing.
+
+**Next**
+- Iteration 4: services (audio storage, capture, playback) and the real screens: Sink home, Capture, Resurface, Workbench, Fragment detail.
+
+---
