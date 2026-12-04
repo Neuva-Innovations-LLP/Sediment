@@ -2,7 +2,7 @@
  * app/about.tsx
  *
  * About Sediment: version, who makes it, and the legal documents
- * (Privacy Policy, Terms of Use, open-source licences).
+ * (Privacy Policy, Terms of Use, open-source licences) and where the source code is.
  */
 
 import Constants from 'expo-constants';
@@ -33,6 +33,10 @@ export default function AboutScreen() {
         <LinkRow label="Terms of Use" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'terms' } })} />
         <LinkRow label="Open-source licences" onPress={() => router.push('/licenses')} />
       </View>
+
+      <Text style={styles.body} selectable>
+        Sediment is open source under the Apache License 2.0. Source code: github.com/Neuva-Innovations-LLP/Sediment
+      </Text>
 
       {LEGAL_CONTACT_EMAIL && (
         <Text style={styles.body} selectable>

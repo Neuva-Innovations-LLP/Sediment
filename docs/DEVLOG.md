@@ -417,3 +417,22 @@
   - playlist auto-advance with the screen off
 - Open source: the repository is private and has no licence. Choose a licence and make the repo public, then revise the Terms' "don't redistribute" line to match.
 - The playlist player recreates the audio player per item. If gaps between items bother users, move to expo-audio's native playlist for audio-only runs.
+
+## 2026-12-04 · Entry 015 · Open source under Apache 2.0
+
+**Why:** the user chose the Apache License 2.0 and made the GitHub repository public. `main` is open for contributions; `release` stays the maintainer-tested Play Store branch (Entry 013 and CONTRIBUTING.md).
+
+**Changes**
+- `LICENSE`: the official Apache 2.0 text, downloaded from apache.org (sha256 `cfc7749b…3d30`).
+- `NOTICE`: copyright Neuva Innovations LLP. It says the name "Sediment" and the icon are not licensed (Apache §6) and points to the third-party licence list.
+- `package.json`: `"license": "Apache-2.0"`. `private: true` stays, so it is never published to npm by accident.
+- Terms of Use, "Using the app": the "don't copy, resell or redistribute" clause is replaced. The code is Apache 2.0; the name and icon aren't covered; the Terms govern the store app and the licence governs the code. Docs regenerated. Effective date unchanged: same day, not yet released.
+- About screen: a line saying the app is open source, with the repository address as selectable text. It is plain text, not a link, so `src/` still has no network code.
+- `README.md`: a Licence section. `CONTRIBUTING.md`: the licence, the name and icon rule, and that contributions are under Apache 2.0 (§5).
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 112 tests passing.
+
+**Next**
+- Optional: protect `release` on GitHub (require a PR and passing CI) so only maintainers can merge into it.
+- Bring `release` up to date from `main` after device testing (docs/RELEASING.md).

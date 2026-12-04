@@ -45,5 +45,9 @@ After adding or upgrading a dependency, run `npm run licenses:generate`.
 
 ## Name and icon
 
-The code is open source. The name "Sediment" and its icon identify the official app published by
-Neuva Innovations LLP. If you publish your own build, please use a different name and icon.
+The code is open source under the [Apache License 2.0](LICENSE). The name "Sediment" and its icon
+identify the official app published by Neuva Innovations LLP; the licence doesn't grant rights to them
+(section 6, see [NOTICE](NOTICE)). If you publish your own build, use a different name and icon.
+
+By opening a pull request you agree that your contribution is licensed under the Apache License 2.0
+(section 5 of the licence).

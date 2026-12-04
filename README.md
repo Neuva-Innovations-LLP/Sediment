@@ -38,3 +38,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/RELEASING.md](docs/RELEASING.md
 | [docs/planning/RECOMMENDATION_ENGINE.md](docs/planning/RECOMMENDATION_ENGINE.md) | On-device personalisation design |
 
 © Neuva Innovations LLP
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The name "Sediment" and its icon
+are not covered by the licence: please use your own if you publish a build.
