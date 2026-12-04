@@ -14,18 +14,21 @@ This describes how the app is built today. History of how it got here is in [DEV
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ src/app       Screens (Expo Router)                         │
-│               index (Sink) · capture · resurface · workbench │
-│               fragment/[fragmentId] · settings              │
+│               welcome · index (Sink) · capture · resurface  │
+│               workbench · listen · fragment/[fragmentId]    │
+│               stems/[fragmentId] · playlists · settings     │
 ├─────────────────────────────────────────────────────────────┤
 │ src/ui        Theme + reusable components (no data access)  │
 │ src/hooks     React glue: load data on focus, run actions   │
 ├─────────────────────────────────────────────────────────────┤
 │ src/services  Device side effects                           │
-│               audio files · notifications · backup · import │
+│               files · audio session · notifications ·       │
+│               backup · import · takes · playlists           │
 ├─────────────────────────────────────────────────────────────┤
 │ src/data      SQLite: migrations + repositories             │
 ├─────────────────────────────────────────────────────────────┤
-│ src/engines   Pure logic: sink layers, resurfacing          │
+│ src/engines   Pure logic: sink, resurfacing, listen queue,  │
+│               stem mix, playlist order                      │
 │ src/core      Types, constants, ids, labels, random         │
 └─────────────────────────────────────────────────────────────┘
           everything runs on the device; no network layer exists

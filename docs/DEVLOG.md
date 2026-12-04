@@ -436,3 +436,25 @@
 **Next**
 - Optional: protect `release` on GitHub (require a PR and passing CI) so only maintainers can merge into it.
 - Bring `release` up to date from `main` after device testing (docs/RELEASING.md).
+
+## 2026-12-04 · Entry 016 · Docs refresh: README rewrite, name in planning docs
+
+**Why:** the repository is now public, so the README is the front page for both musicians and contributors. The planning docs still used the old working name.
+
+**Changes**
+- `README.md` rewritten:
+  - what Sediment is
+  - features grouped as Capture, Get ideas back, Work on songs, Listen, Keep it safe
+  - why stems are exported separately rather than split
+  - how to run it, including the development build, which Expo Go can't replace
+  - the stack and layers, contributing and the branches, a docs table, privacy and contact, and the licence and name rule
+  - It only claims what the code does. Resurfacing uses fixed weights today, and the learning Taste Engine is described as planned. Sharing sends the recording, or the text when there's no recording.
+- `docs/planning/PRODUCT_PLAN.md` and `RECOMMENDATION_ENGINE.md`: "Undertow" → "Sediment" everywhere, including "Sediment Pro" and the backup file name, which now matches the real format `sediment-backup-YYYY-MM-DD-HHMM.zip`. The plan's header now says it's the original plan and points to this log for what was built.
+- `docs/ARCHITECTURE.md`: the layer diagram lists the current screens (welcome, listen, stems, playlists), services and engines.
+- `CLAUDE.md`: the name note now says only older DEVLOG entries use "Undertow". Those entries stay as written, since this log is append-only.
+
+**Checks**
+- Docs only; `npx jest` still passes, including the legal-docs and licence tests.
+
+**Next**
+- Device testing of Entries 013–014 on a new development build, then merge `main` into `release` (docs/RELEASING.md).
