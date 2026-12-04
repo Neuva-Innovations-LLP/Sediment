@@ -225,3 +225,20 @@
 - **Not yet re-tested on the device.** Needed: import the same files again; confirm they play, show a duration and land at the right depth; confirm the banner after "Let it sink".
 
 ---
+
+## 2026-12-04 · Entry 009 · Device re-test blocked: "Cannot find native module"
+
+**What happened**
+- While re-testing Entry 008 in Expo Go, the app showed a red screen: `Cannot find native module 'ExpoApplication'` (pulled in by expo-notifications from `src/app/_layout.tsx`) and `Cannot find native module 'ExpoSQLite'` (from `src/app/capture.tsx`). Every route then reported "missing the required default export" because its module failed to load.
+- An earlier tunnel session with the same code bundled and ran in Expo Go with only the expected notification warnings. Both modules ship inside Expo Go, so the JS bundle ran in a client that lacks SDK 58's native modules. The likely causes are an outdated or cached Expo Go, or a dev-build client. This is not a code bug in Entry 008.
+
+**What changed**
+- `npx expo-doctor` flagged a real gap: `expo-asset` is a required peer of `expo-audio` and was not installed. Installed with `npx expo install expo-asset`, which also added its config plugin to `app.json`. Without it, a development or release build could crash.
+
+**Checks**
+- `npx expo-doctor` 20/20 · `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 7 suites / 71 tests passing.
+
+**Next**
+- Re-test on the phone. First force-stop and update Expo Go, then restart Metro with a cleared cache. If Expo Go still can't load native modules, make an EAS development build. Then finish the Entry 008 re-test and push.
+
+---
