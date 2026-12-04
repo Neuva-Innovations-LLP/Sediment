@@ -58,7 +58,8 @@
       "expo-sharing",
       "expo-status-bar",
       "./plugins/with-no-internet",
-      "expo-asset"
+      "expo-asset",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true

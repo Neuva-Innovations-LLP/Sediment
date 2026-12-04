@@ -7,15 +7,17 @@
  *
  *   sediment-backup-2026-12-04-0930.zip
  *   ├── manifest.json                 format id + version, counts, export time
- *   ├── db.json                       { fragments: FragmentRow[], impressions: ImpressionRow[], takes: TakeRow[] }
+ *   ├── db.json                       { fragments, impressions, takes, playlists, playlistItems } as rows
  *   └── fragments/<fragmentId>/
  *       ├── original.<ext>            the main recording (if any): m4a for in-app recordings,
  *       │                             the original format for imports (mp3, ogg…)
- *       ├── take-<takeId>.<ext>       extra recordings attached later (format v2+)
+ *       ├── take-<takeId>.<ext>       takes, stems and videos attached later (format v2+;
+ *       │                             the row's `kind` says which, v3+)
  *       └── lyric.md                  title + text (if any), human-readable
  *
- * Version history: v1 = fragments + impressions. v2 = adds takes. A v1 backup
- * restores fine (no takes); an older app refuses a v2 backup with a clear message.
+ * Version history: v1 = fragments + impressions. v2 = adds takes. v3 = takes
+ * carry a kind (take, stem, video) and playlists are included. Older backups
+ * restore fine; an older app refuses a newer backup with a clear message.
  *
  * Rows use the same snake_case shape as the database. `audio_path` stays
  * relative, so a backup restores correctly on a different phone.
@@ -25,7 +27,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
 import { getFileNameFromPath, getOriginalAudioFileName, getTakeIdFromFileName, isOriginalAudioFileName } from '@/core/audio-files';
 import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME } from '@/core/constants';
-import type { FragmentRow, ImpressionRow, TakeRow } from '@/data/row-mappers';
+import type { FragmentRow, ImpressionRow, PlaylistItemRow, PlaylistRow, TakeRow } from '@/data/row-mappers';
 
 /** Identifies a Sediment backup (so random ZIPs are rejected with a clear message). */
 export const BACKUP_FORMAT_ID = 'sediment-backup';
@@ -40,6 +42,8 @@ export interface BackupManifest {
   impressionCount: number;
   /** Added in format v2. */
   takeCount?: number;
+  /** Added in format v3. */
+  playlistCount?: number;
 }
 
 /** Everything a backup contains, in memory. */
@@ -57,6 +61,9 @@ export interface BackupContents {
   takeAudioBytesByTakeId: Map<string, Uint8Array>;
   /** Take file name ("take-<id>.<ext>") by take id; filled when unpacking. */
   takeAudioFileNameByTakeId?: Map<string, string>;
+  /** Playlists and their items (format v3+). Empty when absent. */
+  playlistRows?: PlaylistRow[];
+  playlistItemRows?: PlaylistItemRow[];
 }
 
 /** Why a file could not be read as a backup. */
@@ -88,12 +95,23 @@ export function packBackup(contents: Omit<BackupContents, 'manifest'> & { appVer
     fragmentCount: contents.fragmentRows.length,
     impressionCount: contents.impressionRows.length,
     takeCount: contents.takeRows.length,
+    playlistCount: contents.playlistRows?.length ?? 0,
   };
 
   const zipEntries: Zippable = {
     'manifest.json': strToU8(JSON.stringify(manifest, null, 2)),
     'db.json': strToU8(
-      JSON.stringify({ fragments: contents.fragmentRows, impressions: contents.impressionRows, takes: contents.takeRows }, null, 2)
+      JSON.stringify(
+        {
+          fragments: contents.fragmentRows,
+          impressions: contents.impressionRows,
+          takes: contents.takeRows,
+          playlists: contents.playlistRows ?? [],
+          playlistItems: contents.playlistItemRows ?? [],
+        },
+        null,
+        2
+      )
     ),
   };
 
@@ -144,10 +162,18 @@ export function unpackBackup(zipBytes: Uint8Array): BackupContents {
     throw new BackupFormatError('This backup was made by a newer version of Sediment. Please update the app first.');
   }
 
-  const databaseJson = parseJson<{ fragments?: FragmentRow[]; impressions?: ImpressionRow[]; takes?: TakeRow[] }>(databaseBytes);
+  const databaseJson = parseJson<{
+    fragments?: FragmentRow[];
+    impressions?: ImpressionRow[];
+    takes?: TakeRow[];
+    playlists?: PlaylistRow[];
+    playlistItems?: PlaylistItemRow[];
+  }>(databaseBytes);
   const fragmentRows = databaseJson.fragments ?? [];
   const impressionRows = databaseJson.impressions ?? [];
   const takeRows = databaseJson.takes ?? [];
+  const playlistRows = databaseJson.playlists ?? [];
+  const playlistItemRows = databaseJson.playlistItems ?? [];
 
   // Find each audio entry, whatever its extension:
   //   "fragments/<id>/original.<ext>"      → main recording
@@ -184,6 +210,8 @@ export function unpackBackup(zipBytes: Uint8Array): BackupContents {
     takeRows,
     takeAudioBytesByTakeId,
     takeAudioFileNameByTakeId,
+    playlistRows,
+    playlistItemRows,
   };
 }
 

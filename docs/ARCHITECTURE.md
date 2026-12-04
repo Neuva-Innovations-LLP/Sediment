@@ -54,10 +54,13 @@ Import rule: a layer may only import from layers **below** it.
 | Backup | `src/services/backup-format.ts`, `src/services/backup-service.ts` | Open ZIP format (pure) + export to folder/share sheet + merge restore |
 | Import | `src/services/import-service.ts` | Import old recordings with their original dates |
 | Share | `src/services/share-service.ts` | Send one idea to another app through the share sheet |
-| Takes | `src/services/take-service.ts`, `src/data/take-repository.ts` | Extra recordings attached to an idea (record or pick a file) |
+| Takes | `src/services/take-service.ts`, `src/data/take-repository.ts` | Files attached to an idea; `kind` = take (extra recording), stem (one track of a song) or video |
+| Audio session | `src/services/audio-session.ts` | The only place that sets the global audio mode; lock-screen claim/release for every player |
+| Stem mixer | `src/engines/stem-mix.ts`, `src/app/stems/[fragmentId].tsx` | Mute/solo rules and drift re-sync (pure) + one player per stem, longest is master |
+| Playlists | `src/engines/playlist-order.ts`, `src/data/playlist-repository.ts`, `src/services/playlist-service.ts` | User running orders of recordings, takes and videos; resolve to files (pure), reorder, auto-advance |
 | Legal | `src/legal/legal-documents.ts`, `src/legal/open-source-licenses.ts` | Privacy Policy and Terms (single source for app and `docs/legal/`); generated licence list |
 | Hooks | `src/hooks/use-focus-data.ts`, `src/hooks/use-now.ts` | Reload on focus; clock read once per screen |
-| UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, player (speed, loop, scrub), key/tempo sheet, link row, sink column, fragment row |
+| UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, audio player (speed, loop, scrub, autoplay), video player, key/tempo sheet, add-to-playlist sheet, recordings/stems/videos sections, link row, sink column, fragment row |
 
 (The table is updated as modules land; see DEVLOG for when.)
 

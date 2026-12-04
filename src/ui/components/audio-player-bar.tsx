@@ -26,6 +26,7 @@ import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type Lay
 import { formatDuration } from '@/core/labels';
 import { claimLockScreen, releaseLockScreen } from '@/services/audio-session';
 import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
+import { PauseIcon, PlayIcon } from '@/ui/components/transport-icons';
 import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
 /** Playback speeds offered, in the order the Speed button cycles through them. */
@@ -42,6 +43,10 @@ interface AudioPlayerBarProps {
   hasPracticeControls?: boolean;
   /** Title shown on the lock screen while this recording plays. */
   lockScreenTitle?: string;
+  /** Starts playing as soon as the file loads (playlists). */
+  shouldAutoPlay?: boolean;
+  /** Called when playback reaches the end (playlists use this to advance). */
+  onEnded?: () => void;
 }
 
 /** Compact audio player for a fragment. */
@@ -55,7 +60,15 @@ export function AudioPlayerBar(props: AudioPlayerBarProps) {
 }
 
 /** The actual player; only mounted when the file exists. */
-function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeControls = false, lockScreenTitle }: AudioPlayerBarProps) {
+function LoadedPlayer({
+  audioPath,
+  knownDurationMs,
+  onFirstPlay,
+  hasPracticeControls = false,
+  lockScreenTitle,
+  shouldAutoPlay = false,
+  onEnded,
+}: AudioPlayerBarProps) {
   const player = useAudioPlayer({ uri: getAudioFileUri(audioPath) });
   const playerStatus = useAudioPlayerStatus(player);
   const [hasPlayed, setHasPlayed] = useState(false);
@@ -65,6 +78,20 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
 
   // Give the lock screen back when this player goes away.
   useEffect(() => () => releaseLockScreen(player), [player]);
+
+  // Playlists: start once loaded, and report the end so the next item can play.
+  const isLoaded = playerStatus.isLoaded;
+  useEffect(() => {
+    if (!shouldAutoPlay || !isLoaded) return;
+    claimLockScreen(player, { title: lockScreenTitle ?? 'Recording', artist: 'Sediment' });
+    player.play();
+    // Only on load; later title changes must not restart playback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldAutoPlay, isLoaded, player]);
+  const didJustFinish = playerStatus.didJustFinish;
+  useEffect(() => {
+    if (didJustFinish) onEnded?.();
+  }, [didJustFinish, onEnded]);
 
   // Surface decode errors in the dev terminal too, so bug reports have the real reason.
   useEffect(() => {
@@ -202,21 +229,6 @@ function ToggleChip({
   );
 }
 
-/** Right-pointing triangle drawn with borders (no icon font needed). */
-function PlayIcon() {
-  return <View style={styles.playTriangle} />;
-}
-
-/** Two vertical bars. */
-function PauseIcon() {
-  return (
-    <View style={styles.pauseIcon}>
-      <View style={styles.pauseBar} />
-      <View style={styles.pauseBar} />
-    </View>
-  );
-}
-
 /** A one-line notice shown in place of the player. */
 function PlayerMessage({ text }: { text: string }) {
   return (
@@ -241,19 +253,6 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   loading: { opacity: 0.4 },
-  playTriangle: {
-    width: 0,
-    height: 0,
-    marginLeft: 3, // optical centring: a triangle's visual centre sits left of its box centre
-    borderTopWidth: 8,
-    borderBottomWidth: 8,
-    borderLeftWidth: 13,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: COLORS.onAccent,
-  },
-  pauseIcon: { flexDirection: 'row', gap: 4 },
-  pauseBar: { width: 4, height: 15, borderRadius: 1, backgroundColor: COLORS.onAccent },
   trackHitArea: { flex: 1, paddingVertical: SPACING.md },
   track: { height: 3, borderRadius: 2, backgroundColor: COLORS.surfaceRaised, overflow: 'hidden' },
   trackFill: { height: 3, backgroundColor: COLORS.accent },

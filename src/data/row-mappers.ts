@@ -5,7 +5,18 @@
  * (camelCase, booleans). Pure functions so they can be unit-tested without SQLite.
  */
 
-import type { Fragment, FragmentKind, FragmentState, Impression, ResurfaceDecision, ResurfaceMode, Take } from '@/core/types';
+import type {
+  Fragment,
+  FragmentKind,
+  FragmentState,
+  Impression,
+  Playlist,
+  PlaylistItem,
+  ResurfaceDecision,
+  ResurfaceMode,
+  Take,
+  TakeKind,
+} from '@/core/types';
 
 /** Raw row of the `fragments` table, exactly as SQLite returns it. */
 export interface FragmentRow {
@@ -39,6 +50,25 @@ export interface TakeRow {
   duration_ms: number | null;
   created_at: number;
   label: string | null;
+  /** Added in schema v4. Optional so v2 backups (takes only) still read. */
+  kind?: string;
+}
+
+/** Raw row of the `playlists` table (schema v4). */
+export interface PlaylistRow {
+  id: string;
+  name: string;
+  created_at: number;
+}
+
+/** Raw row of the `playlist_items` table (schema v4). */
+export interface PlaylistItemRow {
+  id: string;
+  playlist_id: string;
+  fragment_id: string;
+  take_id: string | null;
+  position: number;
+  added_at: number;
 }
 
 /** Raw row of the `impressions` table. */
@@ -108,6 +138,7 @@ export function rowToTake(row: TakeRow): Take {
     durationMs: row.duration_ms,
     createdAt: row.created_at,
     label: row.label,
+    kind: (row.kind ?? 'take') as TakeKind,
   };
 }
 
@@ -120,6 +151,41 @@ export function takeToRow(take: Take): TakeRow {
     duration_ms: take.durationMs,
     created_at: take.createdAt,
     label: take.label,
+    kind: take.kind,
+  };
+}
+
+/** Row → Playlist. */
+export function rowToPlaylist(row: PlaylistRow): Playlist {
+  return { id: row.id, name: row.name, createdAt: row.created_at };
+}
+
+/** Playlist → Row. */
+export function playlistToRow(playlist: Playlist): PlaylistRow {
+  return { id: playlist.id, name: playlist.name, created_at: playlist.createdAt };
+}
+
+/** Row → PlaylistItem. */
+export function rowToPlaylistItem(row: PlaylistItemRow): PlaylistItem {
+  return {
+    id: row.id,
+    playlistId: row.playlist_id,
+    fragmentId: row.fragment_id,
+    takeId: row.take_id,
+    position: row.position,
+    addedAt: row.added_at,
+  };
+}
+
+/** PlaylistItem → Row. */
+export function playlistItemToRow(item: PlaylistItem): PlaylistItemRow {
+  return {
+    id: item.id,
+    playlist_id: item.playlistId,
+    fragment_id: item.fragmentId,
+    take_id: item.takeId,
+    position: item.position,
+    added_at: item.addedAt,
   };
 }
 

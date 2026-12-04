@@ -92,6 +92,31 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_takes_fragment ON takes (fragment_id, created_at);
     `,
   },
+  {
+    version: 4,
+    description: 'take kinds (take, stem, video) and playlists',
+    sql: `
+      -- Stems are parts of a multitrack song; videos are video files. Existing rows are takes.
+      ALTER TABLE takes ADD COLUMN kind TEXT NOT NULL DEFAULT 'take' CHECK (kind IN ('take', 'stem', 'video'));
+
+      CREATE TABLE IF NOT EXISTS playlists (
+        id         TEXT PRIMARY KEY NOT NULL,
+        name       TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+
+      -- take_id NULL = the idea's main recording. Deleting the idea or take removes the entry.
+      CREATE TABLE IF NOT EXISTS playlist_items (
+        id          TEXT PRIMARY KEY NOT NULL,
+        playlist_id TEXT NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
+        fragment_id TEXT NOT NULL REFERENCES fragments (id) ON DELETE CASCADE,
+        take_id     TEXT REFERENCES takes (id) ON DELETE CASCADE,
+        position    INTEGER NOT NULL,
+        added_at    INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist ON playlist_items (playlist_id, position);
+    `,
+  },
 ];
 
 /** Latest schema version the app knows about. */

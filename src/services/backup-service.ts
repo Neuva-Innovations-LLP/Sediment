@@ -7,7 +7,7 @@
  * Drive / Syncthing folder: their sync app moves it, Sediment never touches the
  * network), or to the system share sheet when no folder is set.
  *
- * Restore MERGES: ideas and takes already on the phone (same id) are kept as
+ * Restore MERGES: ideas, takes and playlists already on the phone (same id) are kept as
  * they are, only missing ones are added. Nothing on the phone is ever overwritten.
  *
  * Known limit (MVP): the whole ZIP is built in memory. Fine for hundreds of
@@ -22,7 +22,19 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { getOriginalAudioFileName } from '@/core/audio-files';
 import { getAllFragmentsAsync, getFragmentAsync, insertFragmentAsync } from '@/data/fragment-repository';
 import { getAllImpressionsAsync, insertImpressionAsync } from '@/data/impression-repository';
-import { fragmentToRow, impressionToRow, rowToFragment, rowToImpression, rowToTake, takeToRow } from '@/data/row-mappers';
+import { getAllPlaylistItemsAsync, getAllPlaylistsAsync, insertPlaylistAsync, insertPlaylistItemAsync } from '@/data/playlist-repository';
+import {
+  fragmentToRow,
+  impressionToRow,
+  playlistItemToRow,
+  playlistToRow,
+  rowToFragment,
+  rowToImpression,
+  rowToPlaylist,
+  rowToPlaylistItem,
+  rowToTake,
+  takeToRow,
+} from '@/data/row-mappers';
 import { getAllTakesAsync, getTakeAsync, insertTakeAsync } from '@/data/take-repository';
 import { getSettingsAsync, setSettingAsync } from '@/data/settings-repository';
 
@@ -66,6 +78,8 @@ export async function exportBackupAsync(database: SQLiteDatabase): Promise<Expor
     audioBytesByFragmentId,
     takeRows: takes.map(takeToRow),
     takeAudioBytesByTakeId,
+    playlistRows: (await getAllPlaylistsAsync(database)).map(playlistToRow),
+    playlistItemRows: (await getAllPlaylistItemsAsync(database)).map(playlistItemToRow),
     appVersion: Constants.expoConfig?.version ?? 'unknown',
     exportedAt,
   });
@@ -155,6 +169,15 @@ export async function restoreBackupAsync(database: SQLiteDatabase): Promise<Rest
       restoredTake.audioPath = writeAudioBytes(takeBytes, takeRow.fragment_id, takeFileName);
       await insertTakeAsync(database, restoredTake);
       addedTakeCount += 1;
+    }
+    for (const playlistRow of backupContents.playlistRows ?? []) {
+      await insertPlaylistAsync(database, rowToPlaylist(playlistRow), true);
+    }
+    for (const playlistItemRow of backupContents.playlistItemRows ?? []) {
+      // Only items whose idea (and take, if any) made it onto the phone.
+      if (!(await getFragmentAsync(database, playlistItemRow.fragment_id))) continue;
+      if (playlistItemRow.take_id !== null && !(await getTakeAsync(database, playlistItemRow.take_id))) continue;
+      await insertPlaylistItemAsync(database, rowToPlaylistItem(playlistItemRow), true);
     }
   });
 

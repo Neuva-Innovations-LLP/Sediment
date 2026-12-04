@@ -84,6 +84,7 @@ export default function SinkScreen() {
             value={`${sinkData?.workbenchCount ?? 0} of ${WORKBENCH_CAPACITY}`}
             onPress={() => router.push('/workbench')}
           />
+          <LinkRow label="Playlists" onPress={() => router.push('/playlists')} />
         </View>
 
         <Text style={styles.sectionTitle}>Last three days</Text>

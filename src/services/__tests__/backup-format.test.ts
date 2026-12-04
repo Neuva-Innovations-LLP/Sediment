@@ -114,6 +114,39 @@ describe('backup format', () => {
     expect(contents.audioFileNameByFragmentId?.get('SONG1')).toBe('original.m4a');
   });
 
+  it('round-trips videos, stems and playlists (format v3)', () => {
+    const song = makeFragment({ id: 'SONG2', audioPath: 'fragments/SONG2/original.m4a' });
+    const videoRow = {
+      id: 'VID1',
+      fragment_id: 'SONG2',
+      audio_path: 'fragments/SONG2/take-VID1.mp4',
+      duration_ms: null,
+      created_at: 3,
+      label: 'Rehearsal',
+      kind: 'video',
+    };
+    const playlistRow = { id: 'PL1', name: 'Set list', created_at: 4 };
+    const playlistItemRow = { id: 'IT1', playlist_id: 'PL1', fragment_id: 'SONG2', take_id: 'VID1', position: 0, added_at: 5 };
+    const contents = unpackBackup(
+      packBackup({
+        fragmentRows: [fragmentToRow(song)],
+        impressionRows: [],
+        audioBytesByFragmentId: new Map(),
+        takeRows: [videoRow],
+        takeAudioBytesByTakeId: new Map([['VID1', new Uint8Array([9])]]),
+        playlistRows: [playlistRow],
+        playlistItemRows: [playlistItemRow],
+        appVersion: '0.3.0',
+        exportedAt: 6,
+      })
+    );
+    expect(contents.takeRows[0].kind).toBe('video');
+    expect(contents.takeAudioFileNameByTakeId?.get('VID1')).toBe('take-VID1.mp4');
+    expect(contents.manifest.playlistCount).toBe(1);
+    expect(contents.playlistRows).toEqual([playlistRow]);
+    expect(contents.playlistItemRows).toEqual([playlistItemRow]);
+  });
+
   it('reads version 1 backups, which have no takes', () => {
     const versionOneZip = zipSync({
       'manifest.json': strToU8(JSON.stringify({ format: 'sediment-backup', formatVersion: 1 })),
@@ -122,6 +155,7 @@ describe('backup format', () => {
     const contents = unpackBackup(versionOneZip);
     expect(contents.fragmentRows).toHaveLength(1);
     expect(contents.takeRows).toEqual([]);
+    expect(contents.playlistRows).toEqual([]);
   });
 
   it('names files by local date and time', () => {

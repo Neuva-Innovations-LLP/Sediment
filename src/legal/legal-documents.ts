@@ -62,7 +62,7 @@ const PRIVACY_POLICY: LegalDocument = {
     {
       heading: 'What Sediment stores on your phone',
       paragraphs: [
-        'Your recordings, lyrics and other text you write, titles, key and tempo, and when each idea was made.',
+        'Your recordings, lyrics and other text you write, titles, key and tempo, and when each idea was made. Audio files, stems and videos you add, and the playlists you make.',
         'Which ideas were shown to you when they resurfaced and what you chose (rescue, let it sink, combine, release). Sediment uses this only to decide what to show you next.',
         'Your settings, such as the daily reminder time and your backup folder.',
         'All of this is kept in the app’s private storage, which other apps can’t read.',
@@ -80,8 +80,8 @@ const PRIVACY_POLICY: LegalDocument = {
       paragraphs: [
         'Microphone: used only while the recording screen is open.',
         'Notifications: one optional daily reminder, scheduled on your phone. You can turn it off in Settings.',
-        'Background audio: while the Listen screen is playing, audio continues with the screen off and the phone shows playback controls on the lock screen (on Android, as a media notification). Playback stops when you leave the Listen screen.',
-        'Files: Sediment opens only the files or folder you pick, for importing recordings, restoring a backup or saving backups.',
+        'Background audio: while a recording, playlist or set of stems is playing, audio continues with the screen off and the phone shows playback controls on the lock screen (on Android, as a media notification). Playback stops when you leave the screen that is playing. Videos pause when the app is in the background.',
+        'Files: Sediment opens only the files or folder you pick, for adding recordings, stems or videos, restoring a backup or saving backups. Added files are copied into the app’s own storage on your phone.',
       ],
     },
     {

@@ -13,8 +13,8 @@ import { makeFragment } from '@/test-utils/fragment-factory';
 const NOW_MS = 400 * DAY_MS;
 
 /** A take for a fragment, created at `createdAt`. */
-function makeTake(id: string, fragmentId: string, createdAt: number, label: string | null = null): Take {
-  return { id, fragmentId, audioPath: `fragments/${fragmentId}/take-${id}.m4a`, durationMs: 1000, createdAt, label };
+function makeTake(id: string, fragmentId: string, createdAt: number, label: string | null = null, kind: Take['kind'] = 'take'): Take {
+  return { id, fragmentId, audioPath: `fragments/${fragmentId}/take-${id}.m4a`, durationMs: 1000, createdAt, label, kind };
 }
 
 describe('buildListenQueue', () => {
@@ -26,6 +26,14 @@ describe('buildListenQueue', () => {
     const queue = buildListenQueue('workbench', [olderSong, newerSong], takes, NOW_MS, Math.random);
     expect(queue.map((track) => track.trackId)).toEqual(['NEW', 'T1', 'T2', 'OLD']);
     expect(queue.map((track) => track.takeName)).toEqual([null, 'Take 2', 'Bridge', null]);
+  });
+
+  it('leaves stems and videos out of audio queues', () => {
+    const song = makeFragment({ id: 'SONG', state: 'workbench' });
+    const takes = [makeTake('STEM', 'SONG', 1, 'Vocals', 'stem'), makeTake('VID', 'SONG', 2, null, 'video'), makeTake('T1', 'SONG', 3)];
+    const queue = buildListenQueue('workbench', [song], takes, NOW_MS, Math.random);
+    expect(queue.map((track) => track.trackId)).toEqual(['SONG', 'T1']);
+    expect(queue[1].takeName).toBe('Take 2');
   });
 
   it('includes takes of a lyric idea that has no main recording', () => {

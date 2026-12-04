@@ -61,6 +61,14 @@ export interface Fragment {
 }
 
 /**
+ * What an attached file is:
+ * - 'take'  : another full recording of the idea (plays in Listen)
+ * - 'stem'  : one part of a multitrack song (vocals, drums…), played together in the stem mixer
+ * - 'video' : a video (a performance, a lesson, a rehearsal)
+ */
+export type TakeKind = 'take' | 'stem' | 'video';
+
+/**
  * An extra recording attached to an idea: another take, a verse sung over the
  * lyrics, a guitar part. The idea's first recording stays in Fragment.audioPath;
  * every later one is a Take. Files live in the idea's folder as
@@ -74,8 +82,31 @@ export interface Take {
   audioPath: string;
   durationMs: number | null;
   createdAt: number;
-  /** Optional short label, e.g. "Chorus, slower". */
+  /** Optional short label, e.g. "Chorus, slower" or "Vocals". */
   label: string | null;
+  /** Added in schema v4; older rows are takes. */
+  kind: TakeKind;
+}
+
+/** A user-made playlist of recordings and videos. */
+export interface Playlist {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+/**
+ * One entry in a playlist. Points at an idea's main recording (takeId null)
+ * or at one of its takes or videos.
+ */
+export interface PlaylistItem {
+  id: string;
+  playlistId: string;
+  fragmentId: string;
+  takeId: string | null;
+  /** 0-based order within the playlist. */
+  position: number;
+  addedAt: number;
 }
 
 /**

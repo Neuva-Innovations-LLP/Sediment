@@ -79,6 +79,28 @@ export function isOriginalAudioFileName(fileName: string): boolean {
   return /^original\.[a-z0-9]{1,5}$/.test(fileName);
 }
 
+/** Common video MIME types → extension. */
+const VIDEO_MIME_EXTENSIONS: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+  'video/3gpp': '3gp',
+  'video/x-matroska': 'mkv',
+};
+
+/** Safe extension for a video file: the name's extension if valid, else the MIME type's, else "mp4". */
+export function getVideoFileExtension(fileName: string, mimeType?: string | null): string {
+  const nameMatch = /\.([A-Za-z0-9]{1,5})$/.exec(fileName.trim());
+  if (nameMatch) return nameMatch[1].toLowerCase();
+  return (mimeType && VIDEO_MIME_EXTENSIONS[mimeType.toLowerCase()]) ?? 'mp4';
+}
+
+/** File name without its extension, trimmed to a label length: "Vocals FINAL.wav" → "Vocals FINAL". */
+export function getLabelFromFileName(fileName: string, maxLength: number = 60): string | null {
+  const label = fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, maxLength);
+  return label || null;
+}
+
 /** Prefix of a take's file name: "take-<takeId>.<ext>". */
 export const TAKE_AUDIO_FILE_PREFIX = 'take-';
 

@@ -16,6 +16,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDuration, formatRelativeAge } from '@/core/labels';
 import type { Fragment, Take } from '@/core/types';
 import { attachAudioFileAsync, removeTakeAsync } from '@/services/take-service';
+import type { PlaylistTarget } from '@/ui/components/add-to-playlist-sheet';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
@@ -28,10 +29,12 @@ interface RecordingsSectionProps {
   onChangedAsync: () => Promise<void>;
   /** Saves pending text edits before leaving for the capture screen. */
   onBeforeRecordAsync: () => Promise<void>;
+  /** Opens the add-to-playlist sheet for a take. */
+  onAddToPlaylist: (target: PlaylistTarget) => void;
 }
 
 /** Takes list + add buttons. */
-export function RecordingsSection({ fragment, takes, nowMs, onChangedAsync, onBeforeRecordAsync }: RecordingsSectionProps) {
+export function RecordingsSection({ fragment, takes, nowMs, onChangedAsync, onBeforeRecordAsync, onAddToPlaylist }: RecordingsSectionProps) {
   const database = useSQLiteContext();
   const [expandedTakeId, setExpandedTakeId] = useState<string | null>(null);
   const [isAttaching, setIsAttaching] = useState(false);
@@ -98,9 +101,18 @@ export function RecordingsSection({ fragment, takes, nowMs, onChangedAsync, onBe
                       hasPracticeControls
                       lockScreenTitle={`${fragment.title ?? 'Idea'} · ${takeName}`}
                     />
-                    <Pressable accessibilityRole="button" onPress={() => confirmRemove(take, takeName)} hitSlop={8}>
-                      <Text style={styles.removeLabel}>Delete this recording</Text>
-                    </Pressable>
+                    <View style={styles.takeActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => onAddToPlaylist({ fragmentId: fragment.id, takeId: take.id, name: takeName })}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.actionLabel}>Add to playlist</Text>
+                      </Pressable>
+                      <Pressable accessibilityRole="button" onPress={() => confirmRemove(take, takeName)} hitSlop={8}>
+                        <Text style={styles.removeLabel}>Delete this recording</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 )}
               </View>
@@ -135,6 +147,8 @@ const styles = StyleSheet.create({
   takeName: { flex: 1, color: COLORS.textPrimary, fontSize: FONT_SIZE.body },
   takeAge: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption },
   takeBody: { gap: SPACING.md, paddingBottom: SPACING.md },
+  takeActions: { flexDirection: 'row', justifyContent: 'space-between' },
+  actionLabel: { color: COLORS.accent, fontSize: FONT_SIZE.caption },
   removeLabel: { color: COLORS.release, fontSize: FONT_SIZE.caption },
   buttonRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs },
   flexButton: { flex: 1 },

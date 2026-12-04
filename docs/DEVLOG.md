@@ -378,3 +378,42 @@
 - `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 97 tests passing.
 
 ---
+
+## 2026-12-04 · Entry 014 · Stems mixer, videos, playlists
+
+**Why:** the user wants Sediment to work as a library for finished songs as well as ideas: play the instruments and vocals of a song separately, keep videos with a song, and make playlists.
+
+**Stems (separate tracks)**
+- Separating a mixed WAV into vocals and instruments isn't possible offline on a phone without a large ML model, and that would break the small, offline-only design. Instead, the musician adds the tracks they exported from their DAW (vocals.wav, drums.wav…) as **stems**.
+- "Stems" section on the idea page: **Add tracks** (multi-select; each file is probed and labelled from its file name), a list (long-press to delete), and **Open mixer**.
+- Mixer screen `src/app/stems/[fragmentId].tsx`: one expo-audio player per stem, one transport (play/pause, tap-to-seek), and **M**ute and **S**olo on each track, using mixing-desk rules: any solo means only soloed tracks are heard. The longest track is the master. Every second, any track more than 80 ms from the master is seeked back into line. Plays in the background with lock-screen controls on the master.
+- Rules live in `src/engines/stem-mix.ts` (pure, 8 tests).
+
+**Videos**
+- expo-video added (`npx expo install expo-video`, plugin in app.json). **This needs a new development build.**
+- "Videos" section on the idea page: **Add video** (multi-select, copied into the idea's folder as `take-<id>.<ext>`), each row opens into a player with native controls and fullscreen. Videos aren't probed; the player reports a file it can't open.
+- `src/ui/components/video-player.tsx` is shared with playlists.
+
+**Playlists**
+- Schema v4 (written earlier in this iteration): `takes.kind` ('take' | 'stem' | 'video'), plus `playlists` and `playlist_items`. An item points at an idea (main recording) or one take/video, and cascades away when that is deleted.
+- Home → **Playlists** lists them and creates new ones. The playlist screen plays items in order, with previous, next and loop. Audio items report their end (new `shouldAutoPlay` / `onEnded` props on `AudioPlayerBar`); video items report `playToEnd`. **Edit** gives rename, move up/down, remove and delete.
+- **Add to playlist** appears under the main recording, each take and each video. A bottom sheet offers the user's playlists or a new one.
+- Ordering and resolving items to files live in `src/engines/playlist-order.ts` (pure, 5 tests). Items whose target is gone or released are skipped.
+
+**Other changes**
+- Recordings section and Listen queues use only `kind = 'take'`, so stems and videos don't show up as takes or play in Listen.
+- Backup format **v3**: take rows carry `kind`; db.json adds `playlists` and `playlistItems`. Stem and video files go in the ZIP like takes. Restore merges playlists and keeps only items whose idea and take exist. v1 and v2 backups still restore. Test added.
+- Play/pause glyphs moved to `src/ui/components/transport-icons.tsx`.
+- Privacy Policy: lists stems, videos and playlists as stored data. Background audio now covers any player, and videos pause in the background. The docs were regenerated. Effective date unchanged (same day, not yet released).
+- Licence list regenerated for expo-video.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 112 tests passing · `npx expo export --platform android` bundles.
+
+**Next**
+- New development build for expo-video: `npx eas-cli@latest build --profile development --platform android`. Then check:
+  - background audio on Home (Entry 013 fix)
+  - the mixer staying in sync on a 3–4 minute song
+  - playlist auto-advance with the screen off
+- Open source: the repository is private and has no licence. Choose a licence and make the repo public, then revise the Terms' "don't redistribute" line to match.
+- The playlist player recreates the audio player per item. If gaps between items bother users, move to expo-audio's native playlist for audio-only runs.

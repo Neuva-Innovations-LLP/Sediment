@@ -3,7 +3,8 @@
  *
  * Detail view for one idea, laid out like a song sheet: title, main recording
  * (with speed and loop), key and tempo, lyrics, then any extra recordings
- * ("takes") with buttons to record or attach another. Share it, and move it:
+ * ("takes") with buttons to record or attach another, the song's stems (with
+ * a mixer) and any videos. Share it, and move it:
  * - Workbench idea → "Sink it" or "Release"
  * - Sinking idea (only reachable while on the Surface) → "Release"
  * - Released idea → "Restore"
@@ -31,10 +32,13 @@ import {
   touchFragmentAsync,
 } from '@/services/fragment-service';
 import { shareFragmentAsync, ShareError } from '@/services/share-service';
+import { AddToPlaylistSheet, type PlaylistTarget } from '@/ui/components/add-to-playlist-sheet';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
 import { MusicalDetailsRow, MusicalDetailsSheet } from '@/ui/components/musical-details';
 import { RecordingsSection } from '@/ui/components/recordings-section';
+import { StemsSection } from '@/ui/components/stems-section';
+import { VideosSection } from '@/ui/components/videos-section';
 import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
 /** Plain-language label for each state. */
@@ -81,8 +85,12 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
   const [musicalKey, setMusicalKey] = useState(fragment.musicalKey);
   const [tempoBpm, setTempoBpm] = useState(fragment.tempoBpm);
   const [isDetailsSheetVisible, setIsDetailsSheetVisible] = useState(false);
+  const [playlistTarget, setPlaylistTarget] = useState<PlaylistTarget | null>(null);
 
   const saveTextAsync = () => saveFragmentTextAsync(database, fragment, titleText, bodyText);
+  const fullTakes = takes.filter((take) => take.kind === 'take');
+  const stems = takes.filter((take) => take.kind === 'stem');
+  const videos = takes.filter((take) => take.kind === 'video');
 
   /** Runs a move action, then leaves the screen. Saves pending text first so edits aren't lost. */
   const moveAndCloseAsync = async (moveAsync: (currentFragment: Fragment) => Promise<void>) => {
@@ -145,6 +153,15 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
             lockScreenTitle={titleText.trim() || fragment.title || 'Idea'}
           />
         )}
+        {fragment.audioPath && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPlaylistTarget({ fragmentId: fragment.id, takeId: null, name: titleText.trim() || 'This recording' })}
+            hitSlop={8}
+          >
+            <Text style={styles.inlineAction}>Add to playlist</Text>
+          </Pressable>
+        )}
 
         <MusicalDetailsRow musicalKey={musicalKey} tempoBpm={tempoBpm} onPress={() => setIsDetailsSheetVisible(true)} />
 
@@ -162,10 +179,20 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
 
         <RecordingsSection
           fragment={fragment}
-          takes={takes}
+          takes={fullTakes}
           nowMs={nowMs}
           onChangedAsync={onChangedAsync}
           onBeforeRecordAsync={saveTextAsync}
+          onAddToPlaylist={setPlaylistTarget}
+        />
+
+        <StemsSection fragment={fragment} stems={stems} onChangedAsync={onChangedAsync} />
+        <VideosSection
+          fragment={fragment}
+          videos={videos}
+          nowMs={nowMs}
+          onChangedAsync={onChangedAsync}
+          onAddToPlaylist={setPlaylistTarget}
         />
 
         <View style={styles.actions}>
@@ -208,6 +235,11 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
         onClose={() => setIsDetailsSheetVisible(false)}
         onSave={saveDetails}
       />
+      <AddToPlaylistSheet
+        target={playlistTarget}
+        onClose={() => setPlaylistTarget(null)}
+        onAdded={(playlistName) => Alert.alert('Added', `Added to “${playlistName}”.`)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -223,6 +255,7 @@ const styles = StyleSheet.create({
   content: { padding: SPACING.lg, gap: SPACING.md },
   meta: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
   headerAction: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
+  inlineAction: { color: COLORS.accent, fontSize: FONT_SIZE.caption },
   sectionHeading: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600', marginTop: SPACING.md },
   titleInput: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontWeight: '600', paddingVertical: SPACING.sm },
   bodyInput: {

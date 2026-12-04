@@ -16,7 +16,13 @@
 import { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { getAudioFileExtension, getOriginalAudioFileName, getTakeAudioFileName } from '@/core/audio-files';
+import {
+  getAudioFileExtension,
+  getLabelFromFileName,
+  getOriginalAudioFileName,
+  getTakeAudioFileName,
+  getVideoFileExtension,
+} from '@/core/audio-files';
 import { createId } from '@/core/ids';
 import type { Fragment, FragmentKind, Take } from '@/core/types';
 import { updateFragmentAsync } from '@/data/fragment-repository';
@@ -55,7 +61,15 @@ export async function attachRecordingAsync(
   }
   const takeId = createId(nowMs);
   const audioPath = await saveRecordingAsync(temporaryRecordingUri, fragment.id, getTakeAudioFileName(takeId));
-  await insertTakeAsync(database, { id: takeId, fragmentId: fragment.id, audioPath, durationMs, createdAt: nowMs, label: label.trim() || null });
+  await insertTakeAsync(database, {
+    id: takeId,
+    fragmentId: fragment.id,
+    audioPath,
+    durationMs,
+    createdAt: nowMs,
+    label: label.trim() || null,
+    kind: 'take',
+  });
   await updateFragmentAsync(database, fragment.id, { lastTouchedAt: nowMs });
   return false;
 }
@@ -96,6 +110,7 @@ export async function attachAudioFileAsync(database: SQLiteDatabase, fragment: F
         durationMs: probeResult.durationMs,
         createdAt: nowMs,
         label: sourceFile.name.replace(/\.[^.]+$/, '').slice(0, 60) || null,
+        kind: 'take',
       });
       await updateFragmentAsync(database, fragment.id, { lastTouchedAt: nowMs });
     }
@@ -105,6 +120,92 @@ export async function attachAudioFileAsync(database: SQLiteDatabase, fragment: F
     if (audioPath) deleteAudioFile(audioPath);
     return { status: 'failed', reason: 'The file couldn’t be copied. If it’s stored in the cloud, download it first.' };
   }
+}
+
+/** Outcome of adding several files at once (stems). */
+export interface AttachManyResult {
+  attachedCount: number;
+  failedFiles: { fileName: string; reason: string }[];
+}
+
+/**
+ * Lets the user pick the separate tracks of a song (vocals, drums, bass… as
+ * exported from a DAW) and attaches them as stems. Each is probed; unplayable
+ * files are reported. Labels come from the file names. Returns null if cancelled.
+ */
+export async function attachStemsAsync(database: SQLiteDatabase, fragment: Fragment): Promise<AttachManyResult | null> {
+  const pickResult = await File.pickFileAsync({ multipleFiles: true, mimeTypes: ['audio/*'] });
+  if (pickResult.canceled) return null;
+
+  const attachResult: AttachManyResult = { attachedCount: 0, failedFiles: [] };
+  for (const sourceFile of pickResult.result) {
+    const nowMs = Date.now();
+    const takeId = createId(nowMs);
+    const extension = getAudioFileExtension(sourceFile.name, sourceFile.type);
+    let audioPath: string | null = null;
+    try {
+      audioPath = await copyAudioIntoFragmentAsync(sourceFile, fragment.id, extension, getTakeAudioFileName(takeId, extension));
+      const probeResult = await probeAudioFileAsync(getAudioFileUri(audioPath));
+      if (!probeResult.isPlayable) {
+        deleteAudioFile(audioPath);
+        attachResult.failedFiles.push({ fileName: sourceFile.name, reason: 'this phone can’t play this format' });
+        continue;
+      }
+      await insertTakeAsync(database, {
+        id: takeId,
+        fragmentId: fragment.id,
+        audioPath,
+        durationMs: probeResult.durationMs,
+        createdAt: nowMs,
+        label: getLabelFromFileName(sourceFile.name),
+        kind: 'stem',
+      });
+      attachResult.attachedCount += 1;
+    } catch (caughtError) {
+      console.warn(`[stems] attaching ${sourceFile.name} failed:`, caughtError);
+      if (audioPath) deleteAudioFile(audioPath);
+      attachResult.failedFiles.push({ fileName: sourceFile.name, reason: 'couldn’t be copied' });
+    }
+  }
+  if (attachResult.attachedCount > 0) await updateFragmentAsync(database, fragment.id, { lastTouchedAt: Date.now() });
+  return attachResult;
+}
+
+/**
+ * Lets the user pick one or more videos and attaches them to an idea.
+ * Videos aren't probed (some have no audio track); the player reports
+ * anything it can't open. Returns null if cancelled.
+ */
+export async function attachVideosAsync(database: SQLiteDatabase, fragment: Fragment): Promise<AttachManyResult | null> {
+  const pickResult = await File.pickFileAsync({ multipleFiles: true, mimeTypes: ['video/*'] });
+  if (pickResult.canceled) return null;
+
+  const attachResult: AttachManyResult = { attachedCount: 0, failedFiles: [] };
+  for (const sourceFile of pickResult.result) {
+    const nowMs = Date.now();
+    const takeId = createId(nowMs);
+    const extension = getVideoFileExtension(sourceFile.name, sourceFile.type);
+    let videoPath: string | null = null;
+    try {
+      videoPath = await copyAudioIntoFragmentAsync(sourceFile, fragment.id, extension, getTakeAudioFileName(takeId, extension));
+      await insertTakeAsync(database, {
+        id: takeId,
+        fragmentId: fragment.id,
+        audioPath: videoPath,
+        durationMs: null,
+        createdAt: nowMs,
+        label: getLabelFromFileName(sourceFile.name),
+        kind: 'video',
+      });
+      attachResult.attachedCount += 1;
+    } catch (caughtError) {
+      console.warn(`[video] attaching ${sourceFile.name} failed:`, caughtError);
+      if (videoPath) deleteAudioFile(videoPath);
+      attachResult.failedFiles.push({ fileName: sourceFile.name, reason: 'couldn’t be copied' });
+    }
+  }
+  if (attachResult.attachedCount > 0) await updateFragmentAsync(database, fragment.id, { lastTouchedAt: Date.now() });
+  return attachResult;
 }
 
 /** Deletes a take and its file. */

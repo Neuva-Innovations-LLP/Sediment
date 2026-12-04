@@ -53,10 +53,11 @@ function getTracksForFragment(fragment: Fragment, takesByFragmentId: Map<string,
   return tracks;
 }
 
-/** Groups takes by their idea, keeping each group oldest first. */
+/** Groups full takes (not stems or videos) by their idea, keeping each group oldest first. */
 function groupTakesByFragment(takes: readonly Take[]): Map<string, Take[]> {
   const takesByFragmentId = new Map<string, Take[]>();
-  for (const take of [...takes].sort((first, second) => first.createdAt - second.createdAt)) {
+  const fullTakes = takes.filter((take) => take.kind === 'take');
+  for (const take of [...fullTakes].sort((first, second) => first.createdAt - second.createdAt)) {
     const group = takesByFragmentId.get(take.fragmentId) ?? [];
     group.push(take);
     takesByFragmentId.set(take.fragmentId, group);

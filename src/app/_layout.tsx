@@ -71,6 +71,9 @@ function AppNavigator() {
             <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
             <Stack.Screen name="listen" options={{ title: 'Listen' }} />
             <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
+            <Stack.Screen name="stems/[fragmentId]" options={{ title: 'Stems' }} />
+            <Stack.Screen name="playlists" options={{ title: 'Playlists' }} />
+            <Stack.Screen name="playlists/[playlistId]" options={{ title: 'Playlist' }} />
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             <Stack.Screen name="about" options={{ title: 'About' }} />
             <Stack.Screen name="licenses" options={{ title: 'Open-source licences' }} />
