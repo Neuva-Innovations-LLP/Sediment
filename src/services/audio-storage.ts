@@ -6,7 +6,8 @@
  *   <document directory>/fragments/<fragmentId>/original.<ext>
  *
  * In-app recordings are always original.m4a. Imported files keep their real
- * extension (see core/audio-files.ts for why).
+ * extension (see core/audio-files.ts for why). Extra recordings attached later
+ * ("takes") sit next to it as take-<takeId>.<ext>.
  *
  * The database stores the path RELATIVE to the document directory
  * ("fragments/<id>/original.m4a"), because iOS changes the absolute
@@ -53,14 +54,18 @@ export function doesAudioFileExist(relativeAudioPath: string): boolean {
  * Moves a finished recording (from the recorder's temporary location) into the
  * fragment's folder. Returns the relative path to store in the database.
  */
-export async function saveRecordingAsync(temporaryRecordingUri: string, fragmentId: string): Promise<string> {
+export async function saveRecordingAsync(
+  temporaryRecordingUri: string,
+  fragmentId: string,
+  audioFileName: string = getOriginalAudioFileName()
+): Promise<string> {
   const fragmentDirectory = getFragmentDirectory(fragmentId);
   fragmentDirectory.create({ intermediates: true, idempotent: true });
 
-  const destinationFile = new File(fragmentDirectory, getOriginalAudioFileName());
+  const destinationFile = new File(fragmentDirectory, audioFileName);
   await new File(temporaryRecordingUri).move(destinationFile);
   assertNonEmpty(destinationFile);
-  return getRelativeAudioPath(fragmentId);
+  return getRelativeAudioPath(fragmentId, audioFileName);
 }
 
 /**
@@ -68,11 +73,15 @@ export async function saveRecordingAsync(temporaryRecordingUri: string, fragment
  * given extension. The source file is left untouched. Returns the relative path.
  * @throws AudioFileError if the copy is missing or empty (e.g. an unreadable cloud file).
  */
-export async function copyAudioIntoFragmentAsync(sourceFile: File, fragmentId: string, extension: string): Promise<string> {
+export async function copyAudioIntoFragmentAsync(
+  sourceFile: File,
+  fragmentId: string,
+  extension: string,
+  audioFileName: string = getOriginalAudioFileName(extension)
+): Promise<string> {
   const fragmentDirectory = getFragmentDirectory(fragmentId);
   fragmentDirectory.create({ intermediates: true, idempotent: true });
 
-  const audioFileName = getOriginalAudioFileName(extension);
   const destinationFile = new File(fragmentDirectory, audioFileName);
   if (destinationFile.exists) destinationFile.delete();
   await sourceFile.copy(destinationFile);
@@ -82,7 +91,7 @@ export async function copyAudioIntoFragmentAsync(sourceFile: File, fragmentId: s
 
 /**
  * Writes raw audio bytes (from a backup ZIP) into a fragment's folder under
- * `audioFileName` ("original.<ext>"). Returns the relative path.
+ * `audioFileName` ("original.<ext>" or "take-<id>.<ext>"). Returns the relative path.
  */
 export function writeAudioBytes(audioBytes: Uint8Array, fragmentId: string, audioFileName: string): string {
   const fragmentDirectory = getFragmentDirectory(fragmentId);
@@ -99,6 +108,12 @@ export async function readAudioBytesAsync(relativeAudioPath: string): Promise<Ui
   const audioFile = getStoredAudioFile(relativeAudioPath);
   if (!audioFile.exists) return null;
   return audioFile.bytes();
+}
+
+/** Deletes one stored audio file (a take). Missing files are ignored. */
+export function deleteAudioFile(relativeAudioPath: string): void {
+  const audioFile = getStoredAudioFile(relativeAudioPath);
+  if (audioFile.exists) audioFile.delete();
 }
 
 /** Deletes a fragment's whole folder. Missing folders are ignored. */

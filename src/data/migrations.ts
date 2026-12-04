@@ -76,6 +76,22 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE fragments ADD COLUMN tempo_bpm INTEGER;
     `,
   },
+  {
+    version: 3,
+    description: 'takes: extra recordings attached to an idea',
+    sql: `
+      -- The first recording stays in fragments.audio_path; later ones are takes.
+      CREATE TABLE IF NOT EXISTS takes (
+        id          TEXT PRIMARY KEY NOT NULL,
+        fragment_id TEXT NOT NULL REFERENCES fragments (id) ON DELETE CASCADE,
+        audio_path  TEXT NOT NULL,
+        duration_ms INTEGER,
+        created_at  INTEGER NOT NULL,
+        label       TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_takes_fragment ON takes (fragment_id, created_at);
+    `,
+  },
 ];
 
 /** Latest schema version the app knows about. */

@@ -9,7 +9,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { LEGAL_EFFECTIVE_DATE, LEGAL_ENTITY_NAME } from '@/legal/legal-documents';
+import { LEGAL_CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE, LEGAL_ENTITY_LOCATION, LEGAL_ENTITY_NAME } from '@/legal/legal-documents';
 import { LinkRow } from '@/ui/components/link-row';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
 
@@ -34,8 +34,13 @@ export default function AboutScreen() {
         <LinkRow label="Open-source licences" onPress={() => router.push('/licenses')} />
       </View>
 
+      {LEGAL_CONTACT_EMAIL && (
+        <Text style={styles.body} selectable>
+          Contact: {LEGAL_CONTACT_EMAIL}
+        </Text>
+      )}
       <Text style={styles.footer}>
-        © {copyrightYear} {LEGAL_ENTITY_NAME}
+        © {copyrightYear} {LEGAL_ENTITY_NAME}, {LEGAL_ENTITY_LOCATION}
       </Text>
     </ScrollView>
   );

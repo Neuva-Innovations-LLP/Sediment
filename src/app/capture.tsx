@@ -2,6 +2,8 @@
  * app/capture.tsx
  *
  * Capture modal. Opened with ?mode=audio (record a hum) or ?mode=text (write a line).
+ * With ?attachTo=<fragmentId>, the recording is added to that idea instead of
+ * becoming a new one (its main recording if it has none, otherwise a take).
  *
  * Audio flow (one-tap promise): recording starts as soon as the screen opens.
  *   recording → stop → preview + optional note → Save (sinks it) or Discard.
@@ -25,7 +27,8 @@ import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } fro
 import { formatDuration } from '@/core/labels';
 import { discardTemporaryRecording } from '@/services/audio-storage';
 import { getSettingsAsync } from '@/data/settings-repository';
-import { createAudioFragmentAsync, createTextFragmentAsync } from '@/services/fragment-service';
+import { createAudioFragmentAsync, createTextFragmentAsync, getFragmentAsync } from '@/services/fragment-service';
+import { attachRecordingAsync } from '@/services/take-service';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
@@ -45,15 +48,15 @@ const MEMO_RECORDING_OPTIONS: RecordingOptions = {
 type AudioCapturePhase = 'starting' | 'recording' | 'review' | 'permission_denied' | 'error';
 
 export default function CaptureScreen() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
-  return mode === 'text' ? <TextCapture /> : <AudioCapture />;
+  const { mode, attachTo } = useLocalSearchParams<{ mode?: string; attachTo?: string }>();
+  return mode === 'text' ? <TextCapture /> : <AudioCapture attachToFragmentId={attachTo ?? null} />;
 }
 
 // ---------------------------------------------------------------------------
 // Audio capture
 // ---------------------------------------------------------------------------
 
-function AudioCapture() {
+function AudioCapture({ attachToFragmentId }: { attachToFragmentId: string | null }) {
   const database = useSQLiteContext();
   const recorder = useAudioRecorder(MEMO_RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 100);
@@ -114,12 +117,19 @@ function AudioCapture() {
     if (!recordedUri || isSaving) return;
     setIsSaving(true);
     try {
-      await createAudioFragmentAsync(database, recordedUri, recordedDurationMs, noteText);
+      if (attachToFragmentId) {
+        const targetFragment = await getFragmentAsync(database, attachToFragmentId);
+        if (!targetFragment) throw new Error(`[capture] idea ${attachToFragmentId} no longer exists`);
+        await attachRecordingAsync(database, targetFragment, recordedUri, recordedDurationMs, noteText);
+      } else {
+        await createAudioFragmentAsync(database, recordedUri, recordedDurationMs, noteText);
+        void scheduleTideAfterCaptureAsync(database);
+      }
       isSettledRef.current = true;
-      void scheduleTideAfterCaptureAsync(database);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch {
+    } catch (caughtError) {
+      console.warn('[capture] save failed:', caughtError);
       setIsSaving(false);
       setCapturePhase('error');
     }
@@ -149,7 +159,7 @@ function AudioCapture() {
         <Text style={styles.bigTime}>{formatDuration(recordedDurationMs)}</Text>
         <TextInput
           style={styles.noteInput}
-          placeholder="Add a note (optional)"
+          placeholder={attachToFragmentId ? 'Label, e.g. “chorus, slower” (optional)' : 'Add a note (optional)'}
           placeholderTextColor={COLORS.textMuted}
           value={noteText}
           onChangeText={setNoteText}
@@ -213,27 +223,41 @@ function TextCapture() {
   const [isSaving, setIsSaving] = useState(false);
   const canSave = bodyText.trim().length > 0 && !isSaving;
 
-  const saveAsync = async () => {
+  /** Saves the text. With `shouldRecordNext`, goes straight on to record a take over it. */
+  const saveAsync = async (shouldRecordNext: boolean) => {
     if (!canSave) return;
     setIsSaving(true);
-    await createTextFragmentAsync(database, bodyText);
+    const savedFragment = await createTextFragmentAsync(database, bodyText);
     void scheduleTideAfterCaptureAsync(database);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.back();
+    if (shouldRecordNext) {
+      router.replace({ pathname: '/capture', params: { mode: 'audio', attachTo: savedFragment.id } });
+    } else {
+      router.back();
+    }
   };
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <TextInput
         style={styles.lyricInput}
-        placeholder="Write a line"
+        placeholder="Write lyrics or a line"
         placeholderTextColor={COLORS.textMuted}
         value={bodyText}
         onChangeText={setBodyText}
         autoFocus
         multiline
       />
-      <AppButton label="Save" variant="primary" onPress={saveAsync} isDisabled={!canSave} />
+      <View style={styles.textButtonRow}>
+        <AppButton
+          label="Save and record"
+          onPress={() => saveAsync(true)}
+          isDisabled={!canSave}
+          style={styles.flexButton}
+          accessibilityHint="Saves the lyrics, then records audio for them"
+        />
+        <AppButton label="Save" variant="primary" onPress={() => saveAsync(false)} isDisabled={!canSave} style={styles.flexButton} />
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -261,6 +285,8 @@ const styles = StyleSheet.create({
   stopButton: { marginTop: SPACING.lg },
   hint: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, textAlign: 'center' },
   messageTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontWeight: '600', textAlign: 'center' },
+  textButtonRow: { flexDirection: 'row', gap: SPACING.sm },
+  flexButton: { flex: 1 },
   noteInput: {
     minHeight: 80,
     padding: SPACING.md,

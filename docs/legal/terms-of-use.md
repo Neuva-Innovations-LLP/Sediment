@@ -4,7 +4,7 @@ Effective 2026-12-04
 
 ## Agreement
 
-These terms are between you and Neuva Innovations LLP (“we”). By using Sediment you agree to them. If you don’t agree, don’t use the app.
+These terms are between you and Neuva Innovations LLP, Thrissur, Kerala, India (“we”). By using Sediment you agree to them. If you don’t agree, don’t use the app.
 
 ## Your work is yours
 
@@ -30,8 +30,12 @@ Sediment is provided “as is”. We work to keep it reliable, but we don’t pr
 
 To the extent the law allows, we aren’t liable for lost recordings, lost data or indirect losses from using or being unable to use Sediment. Nothing in these terms limits rights you have under consumer law that can’t be limited.
 
+## Governing law
+
+These terms are governed by the laws of India. Courts in Thrissur, Kerala, have jurisdiction over any dispute about them. This doesn’t remove any right you have under consumer protection law to bring a claim where you live.
+
 ## Changes
 
 We may update these terms. The date at the top shows the current version. If you keep using Sediment after a change, the new terms apply.
 
-Questions? Use the contact details on Sediment’s app store page.
+Questions? Email official@neuvainnovations.com.

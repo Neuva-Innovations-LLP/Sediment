@@ -158,7 +158,9 @@ export default function SettingsScreen() {
               if (restoreResult) {
                 Alert.alert(
                   'Restored',
-                  `Added ${restoreResult.addedCount}. Skipped ${restoreResult.skippedCount} already on this phone.`
+                  `Added ${restoreResult.addedCount} ideas` +
+                    (restoreResult.addedTakeCount > 0 ? ` and ${restoreResult.addedTakeCount} extra recordings` : '') +
+                    `. Skipped ${restoreResult.skippedCount} already on this phone.`
                 );
               }
             })

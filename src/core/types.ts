@@ -61,6 +61,24 @@ export interface Fragment {
 }
 
 /**
+ * An extra recording attached to an idea: another take, a verse sung over the
+ * lyrics, a guitar part. The idea's first recording stays in Fragment.audioPath;
+ * every later one is a Take. Files live in the idea's folder as
+ * "take-<takeId>.<ext>", so releasing or purging the idea removes them too.
+ */
+export interface Take {
+  /** ULID, sortable by creation time. */
+  id: string;
+  fragmentId: string;
+  /** Relative path, like Fragment.audioPath: "fragments/<fragmentId>/take-<takeId>.m4a". */
+  audioPath: string;
+  durationMs: number | null;
+  createdAt: number;
+  /** Optional short label, e.g. "Chorus, slower". */
+  label: string | null;
+}
+
+/**
  * One time a fragment was shown on a resurface card.
  * Logged from day one so the future on-device Taste Engine
  * (docs/planning/RECOMMENDATION_ENGINE.md) has history to learn from.

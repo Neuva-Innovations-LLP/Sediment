@@ -7,8 +7,8 @@
  * Drive / Syncthing folder: their sync app moves it, Sediment never touches the
  * network), or to the system share sheet when no folder is set.
  *
- * Restore MERGES: ideas already on the phone (same id) are kept as they are,
- * only missing ones are added. Nothing on the phone is ever overwritten.
+ * Restore MERGES: ideas and takes already on the phone (same id) are kept as
+ * they are, only missing ones are added. Nothing on the phone is ever overwritten.
  *
  * Known limit (MVP): the whole ZIP is built in memory. Fine for hundreds of
  * memos; a streaming writer is planned for very large archives.
@@ -22,7 +22,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { getOriginalAudioFileName } from '@/core/audio-files';
 import { getAllFragmentsAsync, getFragmentAsync, insertFragmentAsync } from '@/data/fragment-repository';
 import { getAllImpressionsAsync, insertImpressionAsync } from '@/data/impression-repository';
-import { fragmentToRow, impressionToRow, rowToFragment, rowToImpression } from '@/data/row-mappers';
+import { fragmentToRow, impressionToRow, rowToFragment, rowToImpression, rowToTake, takeToRow } from '@/data/row-mappers';
+import { getAllTakesAsync, getTakeAsync, insertTakeAsync } from '@/data/take-repository';
 import { getSettingsAsync, setSettingAsync } from '@/data/settings-repository';
 
 import { readAudioBytesAsync, writeAudioBytes } from './audio-storage';
@@ -35,6 +36,8 @@ export type ExportResult = { destination: 'folder'; fileName: string } | { desti
 export interface RestoreResult {
   addedCount: number;
   skippedCount: number;
+  /** Takes added (to new or existing ideas). */
+  addedTakeCount: number;
 }
 
 /** Builds the backup ZIP and saves or shares it. Records the backup time on success. */
@@ -50,10 +53,19 @@ export async function exportBackupAsync(database: SQLiteDatabase): Promise<Expor
     if (audioBytes) audioBytesByFragmentId.set(fragment.id, audioBytes);
   }
 
+  const takes = await getAllTakesAsync(database);
+  const takeAudioBytesByTakeId = new Map<string, Uint8Array>();
+  for (const take of takes) {
+    const takeBytes = await readAudioBytesAsync(take.audioPath);
+    if (takeBytes) takeAudioBytesByTakeId.set(take.id, takeBytes);
+  }
+
   const zipBytes = packBackup({
     fragmentRows: fragments.map(fragmentToRow),
     impressionRows: impressions.map(impressionToRow),
     audioBytesByFragmentId,
+    takeRows: takes.map(takeToRow),
+    takeAudioBytesByTakeId,
     appVersion: Constants.expoConfig?.version ?? 'unknown',
     exportedAt,
   });
@@ -109,6 +121,7 @@ export async function restoreBackupAsync(database: SQLiteDatabase): Promise<Rest
 
   let addedCount = 0;
   let skippedCount = 0;
+  let addedTakeCount = 0;
   await database.withTransactionAsync(async () => {
     for (const fragmentRow of backupContents.fragmentRows) {
       const existingFragment = await getFragmentAsync(database, fragmentRow.id);
@@ -130,7 +143,20 @@ export async function restoreBackupAsync(database: SQLiteDatabase): Promise<Rest
       if (!(await getFragmentAsync(database, impressionRow.fragment_id))) continue;
       await insertImpressionAsync(database, rowToImpression(impressionRow), true);
     }
+    for (const takeRow of backupContents.takeRows) {
+      // A take needs its idea on the phone and audio in the backup; existing takes are left alone.
+      if (await getTakeAsync(database, takeRow.id)) continue;
+      if (!(await getFragmentAsync(database, takeRow.fragment_id))) continue;
+      const takeBytes = backupContents.takeAudioBytesByTakeId.get(takeRow.id);
+      const takeFileName = backupContents.takeAudioFileNameByTakeId?.get(takeRow.id);
+      if (!takeBytes || !takeFileName) continue;
+      const restoredTake = rowToTake(takeRow);
+      // Re-derive the path on this phone; never trust a path from a file.
+      restoredTake.audioPath = writeAudioBytes(takeBytes, takeRow.fragment_id, takeFileName);
+      await insertTakeAsync(database, restoredTake);
+      addedTakeCount += 1;
+    }
   });
 
-  return { addedCount, skippedCount };
+  return { addedCount, skippedCount, addedTakeCount };
 }

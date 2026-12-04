@@ -45,6 +45,7 @@ Import rule: a layer may only import from layers **below** it.
 | Audio files | `src/core/audio-files.ts` | Audio file names, extensions, MIME types |
 | Sink engine | `src/engines/sink-engine.ts` | Which layer a fragment is in; layer counts |
 | Resurface engine | `src/engines/resurface-engine.ts` | Eligibility, scoring, weighted pick, effect of each decision |
+| Listen queue | `src/engines/listen-queue.ts` | Play queues for Listen: Workbench, last 3 days, Sink shuffle |
 | Database | `src/data/database.ts`, `src/data/migrations.ts` | Opens SQLite, runs versioned migrations |
 | Repositories | `src/data/*-repository.ts`, `src/data/row-mappers.ts` | All SQL; snake_case rows ⇄ camelCase types |
 | Audio storage | `src/services/audio-storage.ts` | Fragment folders and audio files (relative paths) |
@@ -53,6 +54,7 @@ Import rule: a layer may only import from layers **below** it.
 | Backup | `src/services/backup-format.ts`, `src/services/backup-service.ts` | Open ZIP format (pure) + export to folder/share sheet + merge restore |
 | Import | `src/services/import-service.ts` | Import old recordings with their original dates |
 | Share | `src/services/share-service.ts` | Send one idea to another app through the share sheet |
+| Takes | `src/services/take-service.ts`, `src/data/take-repository.ts` | Extra recordings attached to an idea (record or pick a file) |
 | Legal | `src/legal/legal-documents.ts`, `src/legal/open-source-licenses.ts` | Privacy Policy and Terms (single source for app and `docs/legal/`); generated licence list |
 | Hooks | `src/hooks/use-focus-data.ts`, `src/hooks/use-now.ts` | Reload on focus; clock read once per screen |
 | UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, player (speed, loop, scrub), key/tempo sheet, link row, sink column, fragment row |

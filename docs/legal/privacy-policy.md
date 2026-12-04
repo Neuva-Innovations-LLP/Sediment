@@ -4,11 +4,11 @@ Effective 2026-12-04
 
 ## Summary
 
-Sediment is published by Neuva Innovations LLP (“we”). Sediment has no servers, no accounts and no analytics. Everything you record or write stays on your phone. We never receive it, so we can’t read it, sell it or lose it.
+Sediment is published by Neuva Innovations LLP, Thrissur, Kerala, India (“we”). Sediment has no servers, no accounts and no analytics. Everything you record or write stays on your phone. We never receive it, so we can’t read it, sell it or lose it.
 
 ## What Sediment stores on your phone
 
-Your recordings, the text you write, titles, key and tempo, and when each idea was made.
+Your recordings, lyrics and other text you write, titles, key and tempo, and when each idea was made.
 
 Which ideas were shown to you when they resurfaced and what you chose (rescue, let it sink, combine, release). Sediment uses this only to decide what to show you next.
 
@@ -46,8 +46,8 @@ Because we hold no copy of your data, we can’t recover anything you delete or 
 
 Sediment collects no data from anyone, including children.
 
-## Changes
+## Changes and contact
 
 If an update changes what Sediment stores or sends, we’ll update this policy and its date before that update is released.
 
-Questions? Use the contact details on Sediment’s app store page.
+For privacy questions or complaints, email official@neuvainnovations.com. We aim to reply within 30 days.

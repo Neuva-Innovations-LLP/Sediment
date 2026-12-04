@@ -79,6 +79,20 @@ export function isOriginalAudioFileName(fileName: string): boolean {
   return /^original\.[a-z0-9]{1,5}$/.test(fileName);
 }
 
+/** Prefix of a take's file name: "take-<takeId>.<ext>". */
+export const TAKE_AUDIO_FILE_PREFIX = 'take-';
+
+/** File name for an extra take, e.g. ("01J…", "m4a") → "take-01J….m4a". */
+export function getTakeAudioFileName(takeId: string, extension: string = DEFAULT_AUDIO_EXTENSION): string {
+  return `${TAKE_AUDIO_FILE_PREFIX}${takeId}.${extension}`;
+}
+
+/** The take id inside a take file name, or null if it isn't one ("take-01J….mp3" → "01J…"). */
+export function getTakeIdFromFileName(fileName: string): string | null {
+  const takeMatch = /^take-([0-9A-Za-z]{1,40})\.[a-z0-9]{1,5}$/.exec(fileName);
+  return takeMatch ? takeMatch[1] : null;
+}
+
 /** Timestamps before this (1 Jan 2000) can't be the real recording date of a memo. */
 const EARLIEST_PLAUSIBLE_RECORDING_MS = Date.UTC(2000, 0, 1);
 

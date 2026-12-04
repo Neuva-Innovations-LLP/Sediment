@@ -10,17 +10,18 @@
  * the app stores, asks for or sends, update this file in the same change and
  * bump LEGAL_EFFECTIVE_DATE.
  *
- * Not legal advice: have these reviewed before a public release.
+ * Not legal advice: have these reviewed (India: IT Act 2000, DPDP Act 2023,
+ * Consumer Protection Act 2019) before a public release.
  */
 
 /** The company that publishes Sediment. */
 export const LEGAL_ENTITY_NAME = 'Neuva Innovations LLP';
 
-/**
- * Support/privacy contact address. Null until one is chosen; while null, the
- * documents point to the contact details on the app-store listing instead.
- */
-export const LEGAL_CONTACT_EMAIL: string | null = null;
+/** Where the company is based. Also sets the courts named in the Terms. */
+export const LEGAL_ENTITY_LOCATION = 'Thrissur, Kerala, India';
+
+/** Support, privacy and grievance contact address. Set to null to point to the store listing instead. */
+export const LEGAL_CONTACT_EMAIL: string | null = 'official@neuvainnovations.com';
 
 /** Date both documents took effect (ISO yyyy-mm-dd). */
 export const LEGAL_EFFECTIVE_DATE = '2026-12-04';
@@ -55,13 +56,13 @@ const PRIVACY_POLICY: LegalDocument = {
     {
       heading: 'Summary',
       paragraphs: [
-        `Sediment is published by ${LEGAL_ENTITY_NAME} (“we”). Sediment has no servers, no accounts and no analytics. Everything you record or write stays on your phone. We never receive it, so we can’t read it, sell it or lose it.`,
+        `Sediment is published by ${LEGAL_ENTITY_NAME}, ${LEGAL_ENTITY_LOCATION} (“we”). Sediment has no servers, no accounts and no analytics. Everything you record or write stays on your phone. We never receive it, so we can’t read it, sell it or lose it.`,
       ],
     },
     {
       heading: 'What Sediment stores on your phone',
       paragraphs: [
-        'Your recordings, the text you write, titles, key and tempo, and when each idea was made.',
+        'Your recordings, lyrics and other text you write, titles, key and tempo, and when each idea was made.',
         'Which ideas were shown to you when they resurfaced and what you chose (rescue, let it sink, combine, release). Sediment uses this only to decide what to show you next.',
         'Your settings, such as the daily reminder time and your backup folder.',
         'All of this is kept in the app’s private storage, which other apps can’t read.',
@@ -101,10 +102,12 @@ const PRIVACY_POLICY: LegalDocument = {
       paragraphs: ['Sediment collects no data from anyone, including children.'],
     },
     {
-      heading: 'Changes',
+      heading: 'Changes and contact',
       paragraphs: [
         'If an update changes what Sediment stores or sends, we’ll update this policy and its date before that update is released.',
-        CONTACT_SENTENCE,
+        LEGAL_CONTACT_EMAIL
+          ? `For privacy questions or complaints, email ${LEGAL_CONTACT_EMAIL}. We aim to reply within 30 days.`
+          : CONTACT_SENTENCE,
       ],
     },
   ],
@@ -118,7 +121,7 @@ const TERMS_OF_USE: LegalDocument = {
     {
       heading: 'Agreement',
       paragraphs: [
-        `These terms are between you and ${LEGAL_ENTITY_NAME} (“we”). By using Sediment you agree to them. If you don’t agree, don’t use the app.`,
+        `These terms are between you and ${LEGAL_ENTITY_NAME}, ${LEGAL_ENTITY_LOCATION} (“we”). By using Sediment you agree to them. If you don’t agree, don’t use the app.`,
       ],
     },
     {
@@ -151,6 +154,12 @@ const TERMS_OF_USE: LegalDocument = {
       heading: 'Limitation of liability',
       paragraphs: [
         'To the extent the law allows, we aren’t liable for lost recordings, lost data or indirect losses from using or being unable to use Sediment. Nothing in these terms limits rights you have under consumer law that can’t be limited.',
+      ],
+    },
+    {
+      heading: 'Governing law',
+      paragraphs: [
+        'These terms are governed by the laws of India. Courts in Thrissur, Kerala, have jurisdiction over any dispute about them. This doesn’t remove any right you have under consumer protection law to bring a claim where you live.',
       ],
     },
     {

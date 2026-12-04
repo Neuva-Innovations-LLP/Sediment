@@ -5,7 +5,7 @@
  * (camelCase, booleans). Pure functions so they can be unit-tested without SQLite.
  */
 
-import type { Fragment, FragmentKind, FragmentState, Impression, ResurfaceDecision, ResurfaceMode } from '@/core/types';
+import type { Fragment, FragmentKind, FragmentState, Impression, ResurfaceDecision, ResurfaceMode, Take } from '@/core/types';
 
 /** Raw row of the `fragments` table, exactly as SQLite returns it. */
 export interface FragmentRow {
@@ -29,6 +29,16 @@ export interface FragmentRow {
   musical_key?: string | null;
   /** Added in schema v2. Optional so backups made before v2 still read. */
   tempo_bpm?: number | null;
+}
+
+/** Raw row of the `takes` table (schema v3). */
+export interface TakeRow {
+  id: string;
+  fragment_id: string;
+  audio_path: string;
+  duration_ms: number | null;
+  created_at: number;
+  label: string | null;
 }
 
 /** Raw row of the `impressions` table. */
@@ -86,6 +96,30 @@ export function fragmentToRow(fragment: Fragment): FragmentRow {
     is_imported: fragment.isImported ? 1 : 0,
     musical_key: fragment.musicalKey,
     tempo_bpm: fragment.tempoBpm,
+  };
+}
+
+/** Row → Take. */
+export function rowToTake(row: TakeRow): Take {
+  return {
+    id: row.id,
+    fragmentId: row.fragment_id,
+    audioPath: row.audio_path,
+    durationMs: row.duration_ms,
+    createdAt: row.created_at,
+    label: row.label,
+  };
+}
+
+/** Take → Row. */
+export function takeToRow(take: Take): TakeRow {
+  return {
+    id: take.id,
+    fragment_id: take.fragmentId,
+    audio_path: take.audioPath,
+    duration_ms: take.durationMs,
+    created_at: take.createdAt,
+    label: take.label,
   };
 }
 

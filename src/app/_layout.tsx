@@ -49,6 +49,7 @@ export default function RootLayout() {
           <Stack.Screen name="capture" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="resurface" options={{ title: '' }} />
           <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
+          <Stack.Screen name="listen" options={{ title: 'Listen' }} />
           <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="about" options={{ title: 'About' }} />

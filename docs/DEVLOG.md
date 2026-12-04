@@ -277,3 +277,53 @@
 - From the user: support email and governing-law jurisdiction for the legal text.
 
 ---
+
+## 2026-12-04 · Entry 011 · Iteration 7: lyrics with recordings, Listen player, Indian legal details
+
+**Context**
+- The user gave the legal contact (official@neuvainnovations.com) and said the company is Indian, based in Thrissur, Kerala. They asked for two things: store song lyrics with any audio connected to them, and use the app as a music player.
+
+**Legal**
+- `LEGAL_CONTACT_EMAIL` is set. The new `LEGAL_ENTITY_LOCATION` reads "Thrissur, Kerala, India".
+- The Terms gain a governing-law section: Indian law, with courts in Thrissur, Kerala, having jurisdiction. Consumer-law rights to bring a claim where the user lives are kept.
+- The Privacy Policy now ends with a contact for privacy questions or complaints, with a 30-day reply target, and says that lyrics are stored.
+- The About screen shows the contact address and location. `docs/legal/` was regenerated.
+- Still recommended: a review by an Indian lawyer (IT Act 2000, DPDP Act 2023, Consumer Protection Act 2019) before public release.
+
+**Lyrics with recordings ("takes")**
+- An idea can now hold any number of recordings. The first recording stays in `fragments.audio_path`, so the engines, resurface cards and imports are unchanged. Each later one is a **take**: schema migration v3 adds a `takes` table (id, fragment_id, audio_path, duration_ms, created_at, label) with `ON DELETE CASCADE`. Take files sit in the idea's folder as `take-<takeId>.<ext>`, so releasing or purging an idea still removes everything.
+- The idea screen reads like a song sheet: title, main recording, key/tempo, **Lyrics**, then **Recordings**. Each take is one collapsed line that expands into a player with speed and loop, plus a delete action (confirmed, permanent). **Record** and **Add file** attach more audio.
+- A lyric-only idea gets its first attached recording as its main recording, so it can resurface with sound.
+- The capture screen takes `?attachTo=<fragmentId>`. In that mode the note field becomes an optional take label.
+- The Write screen gains **Save and record**: it saves the lyrics, then goes straight to recording over them.
+- Attached files are probed like imports; an unplayable format is rejected with a reason instead of being attached.
+- **Backup format v2** carries `takes` in db.json and `fragments/<id>/take-<takeId>.<ext>` files. A take is restored only if db.json lists it for that idea. v1 backups still restore (no takes). An older app refuses a v2 backup with its "newer version" message. The restore summary counts the extra recordings it added.
+
+**Listen (music player)**
+- New `src/app/listen.tsx`, opened from the home screen ("Listen", next to Dive). Workbench moved to a row below them.
+- Three sources, built by the pure, tested `engines/listen-queue.ts`:
+  - **Workbench**: all recordings, main recording then takes.
+  - **Last 3 days**: recent captures.
+  - **Shuffle**: up to 30 random ideas from the sink, one recording each.
+- Design decision: there is no "play everything" list. Shuffle plays old ideas one at a time and never shows the full list or the upcoming tracks, so the sink's resurfacing surprise survives. The other sources show "Up next".
+- Player controls:
+  - The queue plays back to back.
+  - Previous restarts the current track after 3 seconds, as most players do.
+  - Next, plus tap-to-seek on the progress bar.
+  - The lyrics of the current idea stay on screen, selectable, so you can sing along.
+  - "Open idea" goes to the idea screen.
+- One expo-audio player is reused via `replace()`. Track ends are caught with a `playbackStatusUpdate` listener that reads the current index from a ref. Missing files are filtered out when the queue is built.
+- Limitation: playback stops when the app leaves the screen or goes to the background. `enableBackgroundPlayback` is still false in app.json. Background playback with lock-screen controls needs that flag, an Android foreground-service notification, and a development build.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 11 suites / 97 tests passing · `npx expo export --platform android` bundles.
+- **Not yet checked on the device.**
+
+**Next**
+- Device test:
+  - Write lyrics → Save and record. Record a second take from the idea screen. Add a file.
+  - Listen on each tab.
+  - Back up and restore with takes.
+- Decide on background playback (lock-screen controls), which needs a development build.
+
+---

@@ -77,7 +77,7 @@ export const DEFAULT_TIDE_HOUR = 19;
 export const DEFAULT_TIDE_MINUTE = 0;
 
 /** Version of the backup ZIP format. Bump when manifest/db.json shape changes. */
-export const BACKUP_FORMAT_VERSION = 1;
+export const BACKUP_FORMAT_VERSION = 2; // v2 (Entry 011): adds takes
 
 /* A fragment's audio file is "original.<ext>": see core/audio-files.ts. */
 /** File name used for a fragment's text inside backups. */

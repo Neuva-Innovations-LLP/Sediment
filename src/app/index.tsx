@@ -5,7 +5,7 @@
  * - Water column showing how many ideas rest at each depth (no lists of old stuff).
  * - Only Surface ideas (last 3 days) are listed, so recent captures are easy to find.
  * - A one-line status: how many ideas are down there and when the next Tide is.
- * - Record and Write at the bottom, where thumbs are; Dive, Workbench and Settings above.
+ * - Record and Write at the bottom, where thumbs are; Dive, Listen, Workbench and Settings above.
  * Expired released ideas are purged here each time the screen opens.
  */
 
@@ -24,6 +24,7 @@ import { useFocusData } from '@/hooks/use-focus-data';
 import { purgeExpiredReleasedAsync } from '@/services/fragment-service';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
+import { LinkRow } from '@/ui/components/link-row';
 import { SinkColumn } from '@/ui/components/sink-column';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING } from '@/ui/theme';
 
@@ -71,9 +72,17 @@ export default function SinkScreen() {
             isDisabled={!sinkData || sinkData.sinkingCount === 0}
           />
           <AppButton
-            label={`Workbench ${sinkData?.workbenchCount ?? 0}/${WORKBENCH_CAPACITY}`}
-            onPress={() => router.push('/workbench')}
+            label="Listen"
+            onPress={() => router.push('/listen')}
             style={styles.flexButton}
+            accessibilityHint="Plays your recordings back to back"
+          />
+        </View>
+        <View style={styles.linkList}>
+          <LinkRow
+            label="Workbench"
+            value={`${sinkData?.workbenchCount ?? 0} of ${WORKBENCH_CAPACITY}`}
+            onPress={() => router.push('/workbench')}
           />
         </View>
 
@@ -128,6 +137,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600', marginTop: SPACING.md },
   emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 22 },
   list: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
+  linkList: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
   captureBar: {
     position: 'absolute',
     left: 0,
