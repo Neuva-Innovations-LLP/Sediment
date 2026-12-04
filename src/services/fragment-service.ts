@@ -12,6 +12,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { DIVE_SIZE } from '@/core/constants';
 import { createId } from '@/core/ids';
+import { clampTempoBpm } from '@/core/musical-details';
 import { defaultRandom, type RandomSource } from '@/core/random';
 import type { Fragment, ResurfaceDecision, ResurfaceMode } from '@/core/types';
 import {
@@ -185,6 +186,23 @@ export async function saveFragmentTextAsync(
     title: titleText.trim() || fragment.title,
     body: trimmedBody,
     kind: nextKind,
+    lastTouchedAt: Date.now(),
+  });
+}
+
+/**
+ * Saves an idea's key and tempo. Pass null to clear either one.
+ * The tempo is clamped to MIN_TEMPO_BPM…MAX_TEMPO_BPM.
+ */
+export async function saveMusicalDetailsAsync(
+  database: SQLiteDatabase,
+  fragmentId: string,
+  musicalKey: string | null,
+  tempoBpm: number | null
+): Promise<void> {
+  await updateFragmentAsync(database, fragmentId, {
+    musicalKey,
+    tempoBpm: tempoBpm === null ? null : clampTempoBpm(tempoBpm),
     lastTouchedAt: Date.now(),
   });
 }

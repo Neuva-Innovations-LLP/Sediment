@@ -21,6 +21,18 @@ describe('fragment row mapping', () => {
     expect(rowToFragment(fragmentToRow(fragment))).toEqual(fragment);
   });
 
+  it('round-trips key and tempo (schema v2)', () => {
+    const fragment = makeFragment({ musicalKey: 'A minor', tempoBpm: 92 });
+    expect(rowToFragment(fragmentToRow(fragment))).toEqual(fragment);
+  });
+
+  it('reads rows from backups made before key and tempo existed', () => {
+    const { musical_key: _musicalKey, tempo_bpm: _tempoBpm, ...preV2Row } = fragmentToRow(makeFragment());
+    const fragment = rowToFragment(preV2Row);
+    expect(fragment.musicalKey).toBeNull();
+    expect(fragment.tempoBpm).toBeNull();
+  });
+
   it('stores booleans as 0/1', () => {
     expect(fragmentToRow(makeFragment({ isImported: true })).is_imported).toBe(1);
     expect(fragmentToRow(makeFragment({ isImported: false })).is_imported).toBe(0);

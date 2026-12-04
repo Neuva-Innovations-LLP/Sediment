@@ -1,17 +1,18 @@
 /**
  * app/fragment/[fragmentId].tsx
  *
- * Detail view for one idea: play it, edit its title and text, and move it:
+ * Detail view for one idea: play it (with speed and loop), edit its title,
+ * text, key and tempo, share it, and move it:
  * - Workbench idea → "Sink it" or "Release"
  * - Sinking idea (only reachable while on the Surface) → "Release"
  * - Released idea → "Restore"
- * Text edits are saved when the user leaves a field.
+ * Text edits are saved when the user leaves a field; key and tempo when the sheet closes.
  */
 
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { RELEASE_RETENTION_MS } from '@/core/constants';
 import { formatCaptureMoment, formatRelativeAge } from '@/core/labels';
@@ -24,16 +25,19 @@ import {
   restoreFragmentAsync,
   returnToSinkAsync,
   saveFragmentTextAsync,
+  saveMusicalDetailsAsync,
   touchFragmentAsync,
 } from '@/services/fragment-service';
+import { shareFragmentAsync, ShareError } from '@/services/share-service';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
-import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+import { MusicalDetailsRow, MusicalDetailsSheet } from '@/ui/components/musical-details';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
 /** Plain-language label for each state. */
 const STATE_LABELS: Record<Fragment['state'], string> = {
-  sinking: 'In the Sink',
-  workbench: 'On the Workbench',
+  sinking: 'In the sink',
+  workbench: 'Workbench',
   released: 'Released',
 };
 
@@ -47,7 +51,7 @@ export default function FragmentScreen() {
   if (!fragment) {
     return (
       <View style={[styles.screen, styles.content]}>
-        <Text style={styles.meta}>This idea no longer exists.</Text>
+        <Text style={styles.meta}>This idea has been deleted.</Text>
       </View>
     );
   }
@@ -62,6 +66,9 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
   const nowMs = useNowMs();
   const [titleText, setTitleText] = useState(fragment.title ?? '');
   const [bodyText, setBodyText] = useState(fragment.body ?? '');
+  const [musicalKey, setMusicalKey] = useState(fragment.musicalKey);
+  const [tempoBpm, setTempoBpm] = useState(fragment.tempoBpm);
+  const [isDetailsSheetVisible, setIsDetailsSheetVisible] = useState(false);
 
   const saveTextAsync = () => saveFragmentTextAsync(database, fragment, titleText, bodyText);
 
@@ -72,9 +79,34 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
     router.back();
   };
 
+  const saveDetails = (nextMusicalKey: string | null, nextTempoBpm: number | null) => {
+    setMusicalKey(nextMusicalKey);
+    setTempoBpm(nextTempoBpm);
+    void saveMusicalDetailsAsync(database, fragment.id, nextMusicalKey, nextTempoBpm);
+  };
+
+  const shareAsync = async () => {
+    try {
+      await saveTextAsync();
+      await shareFragmentAsync({ ...fragment, title: titleText.trim() || fragment.title, body: bodyText.trim() || null, musicalKey, tempoBpm });
+    } catch (caughtError) {
+      console.warn('[share] failed:', caughtError);
+      Alert.alert('Couldn’t share', caughtError instanceof ShareError ? caughtError.message : 'Try again.');
+    }
+  };
+
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Stack.Screen options={{ title: STATE_LABELS[fragment.state] }} />
+      <Stack.Screen
+        options={{
+          title: STATE_LABELS[fragment.state],
+          headerRight: () => (
+            <Pressable accessibilityRole="button" onPress={shareAsync} hitSlop={10}>
+              <Text style={styles.headerAction}>Share</Text>
+            </Pressable>
+          ),
+        }}
+      />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.meta}>
           {formatCaptureMoment(fragment.createdAt)} · {formatRelativeAge(fragment.createdAt, nowMs)}
@@ -91,15 +123,22 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
         />
 
         {fragment.audioPath && (
-          <AudioPlayerBar audioPath={fragment.audioPath} knownDurationMs={fragment.durationMs} onFirstPlay={() => void touchFragmentAsync(database, fragment.id)} />
+          <AudioPlayerBar
+            audioPath={fragment.audioPath}
+            knownDurationMs={fragment.durationMs}
+            onFirstPlay={() => void touchFragmentAsync(database, fragment.id)}
+            hasPracticeControls
+          />
         )}
+
+        <MusicalDetailsRow musicalKey={musicalKey} tempoBpm={tempoBpm} onPress={() => setIsDetailsSheetVisible(true)} />
 
         <TextInput
           style={styles.bodyInput}
           value={bodyText}
           onChangeText={setBodyText}
           onBlur={saveTextAsync}
-          placeholder={fragment.audioPath ? 'Add lyrics or a note…' : 'Your line…'}
+          placeholder={fragment.audioPath ? 'Lyrics, chords, notes' : 'Write here'}
           placeholderTextColor={COLORS.textMuted}
           multiline
           accessibilityLabel="Lyrics or note"
@@ -108,9 +147,9 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
         <View style={styles.actions}>
           {fragment.state === 'workbench' && (
             <>
-              <AppButton label="🌊 Sink it" onPress={() => moveAndCloseAsync((current) => returnToSinkAsync(database, current))} />
+              <AppButton label="Back to the sink" onPress={() => moveAndCloseAsync((current) => returnToSinkAsync(database, current))} />
               <AppButton
-                label="🍂 Release"
+                label="Release"
                 tintColor={COLORS.release}
                 onPress={() => moveAndCloseAsync((current) => releaseFragmentAsync(database, current))}
               />
@@ -118,7 +157,7 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
           )}
           {fragment.state === 'sinking' && (
             <AppButton
-              label="🍂 Release"
+              label="Release"
               tintColor={COLORS.release}
               onPress={() => moveAndCloseAsync((current) => releaseFragmentAsync(database, current))}
             />
@@ -126,10 +165,10 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
           {fragment.state === 'released' && (
             <>
               <Text style={styles.meta}>
-                Will be deleted for good {fragment.releasedAt ? formatDeletionCountdown(fragment.releasedAt, nowMs) : 'soon'}.
+                Deleted permanently {fragment.releasedAt ? formatDeletionCountdown(fragment.releasedAt, nowMs) : 'soon'}.
               </Text>
               <AppButton
-                label="Restore to the Sink"
+                label="Restore"
                 variant="primary"
                 onPress={() => moveAndCloseAsync((current) => restoreFragmentAsync(database, current))}
               />
@@ -137,6 +176,14 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
           )}
         </View>
       </ScrollView>
+
+      <MusicalDetailsSheet
+        isVisible={isDetailsSheetVisible}
+        musicalKey={musicalKey}
+        tempoBpm={tempoBpm}
+        onClose={() => setIsDetailsSheetVisible(false)}
+        onSave={saveDetails}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -150,13 +197,15 @@ function formatDeletionCountdown(releasedAt: number, nowMs: number): string {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: SPACING.lg, gap: SPACING.md },
-  meta: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption },
+  meta: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
+  headerAction: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
   titleInput: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontWeight: '600', paddingVertical: SPACING.sm },
   bodyInput: {
     minHeight: 180,
     padding: SPACING.md,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surface,
+    marginTop: SPACING.sm,
     color: COLORS.textPrimary,
     fontSize: FONT_SIZE.bodyLarge,
     lineHeight: 26,

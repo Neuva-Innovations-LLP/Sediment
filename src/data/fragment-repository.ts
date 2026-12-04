@@ -32,6 +32,8 @@ export function buildNewFragment(input: NewFragmentInput, nowMs: number, fragmen
     sinkLevel: 0,
     releasedAt: null,
     isImported: input.isImported ?? false,
+    musicalKey: null,
+    tempoBpm: null,
   };
 }
 
@@ -45,8 +47,9 @@ export async function insertFragmentAsync(
   await database.runAsync(
     `INSERT ${ignoreExisting ? 'OR IGNORE' : ''} INTO fragments (
       id, kind, title, body, audio_path, duration_ms, state, created_at, last_touched_at,
-      last_surfaced_at, next_surface_at, surface_count, sink_level, released_at, is_imported
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      last_surfaced_at, next_surface_at, surface_count, sink_level, released_at, is_imported,
+      musical_key, tempo_bpm
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.kind,
@@ -63,6 +66,8 @@ export async function insertFragmentAsync(
       row.sink_level,
       row.released_at,
       row.is_imported,
+      row.musical_key ?? null,
+      row.tempo_bpm ?? null,
     ]
   );
 }

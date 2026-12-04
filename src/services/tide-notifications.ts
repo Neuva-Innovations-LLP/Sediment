@@ -65,8 +65,8 @@ export async function scheduleDailyTideAsync(hour: number, minute: number): Prom
   await Notifications.scheduleNotificationAsync({
     identifier: DAILY_TIDE_IDENTIFIER,
     content: {
-      title: 'Something surfaced from the depths',
-      body: 'An old idea of yours is back. Want to hear it?',
+      title: 'An old idea is back',
+      body: 'Tap to hear it.',
       data: { kind: TIDE_NOTIFICATION_KIND },
     },
     trigger: {

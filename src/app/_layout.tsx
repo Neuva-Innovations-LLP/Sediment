@@ -40,15 +40,20 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: COLORS.background },
             headerTintColor: COLORS.textPrimary,
             headerShadowVisible: false,
+            headerTitleStyle: { fontWeight: '600' },
+            headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: COLORS.background },
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="capture" options={{ presentation: 'modal', title: 'Capture' }} />
-          <Stack.Screen name="resurface" options={{ title: 'Resurfaced' }} />
+          <Stack.Screen name="capture" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="resurface" options={{ title: '' }} />
           <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
           <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="about" options={{ title: 'About' }} />
+          <Stack.Screen name="legal/[documentId]" options={{ title: '' }} />
+          <Stack.Screen name="licenses" options={{ title: 'Open-source licences' }} />
         </Stack>
       </SQLiteProvider>
     </Suspense>

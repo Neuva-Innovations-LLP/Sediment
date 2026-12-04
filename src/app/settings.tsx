@@ -1,12 +1,12 @@
 /**
  * app/settings.tsx
  *
- * Settings, in four sections:
+ * Settings, in five sections:
  * 1. Daily Tide: on/off and time (30-minute steps).
  * 2. Backup: back up now, choose a backup folder, restore from a backup ZIP.
  * 3. Import: bring in old voice memos (they keep their original dates).
  * 4. Released ideas: restorable for 30 days.
- * Plus a plain-language "privacy receipt".
+ * 5. About: a short privacy summary and links to the legal documents.
  */
 
 import { router } from 'expo-router';
@@ -14,7 +14,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { formatRelativeAge } from '@/core/labels';
+import { formatClockTime, formatRelativeAge } from '@/core/labels';
 import { getFragmentsByStateAsync } from '@/data/fragment-repository';
 import { getSettingsAsync, setSettingAsync, type AppSettings } from '@/data/settings-repository';
 import { useFocusData } from '@/hooks/use-focus-data';
@@ -30,7 +30,8 @@ import { importAudioFilesAsync, type ImportResult } from '@/services/import-serv
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
-import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+import { LinkRow } from '@/ui/components/link-row';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
 
 /** Step used by the Tide time − / + buttons. */
 const TIDE_TIME_STEP_MINUTES = 30;
@@ -60,9 +61,9 @@ export default function SettingsScreen() {
     try {
       await actionAsync();
     } catch (caughtError) {
-      const message =
-        caughtError instanceof BackupFormatError ? caughtError.message : 'Something went wrong. Please try again.';
-      Alert.alert('Sorry', message);
+      console.warn(`[settings] ${actionName} failed:`, caughtError);
+      const message = caughtError instanceof BackupFormatError ? caughtError.message : 'That didn’t work. Try again.';
+      Alert.alert('Couldn’t finish', message);
     } finally {
       setBusyAction(null);
       await reloadAsync();
@@ -78,7 +79,7 @@ export default function SettingsScreen() {
       if (tidePatch.tideMinute !== undefined) await setSettingAsync(database, 'tideMinute', nextTideSettings.tideMinute);
       const isAllowed = await syncTideScheduleAsync(nextTideSettings);
       if (!isAllowed) {
-        Alert.alert('Notifications are off', 'Allow notifications for Sediment in your phone settings to get the daily Tide.');
+        Alert.alert('Notifications are off', 'Allow notifications for Sediment in your phone’s settings to get the daily Tide.');
       }
     });
 
@@ -93,7 +94,7 @@ export default function SettingsScreen() {
       {/* 1. Daily Tide */}
       <Section title="Daily Tide">
         <View style={styles.settingRow}>
-          <Text style={styles.settingLabel}>One forgotten idea a day</Text>
+          <Text style={styles.settingLabel}>Bring back one old idea a day</Text>
           <Switch
             value={settings.isTideEnabled}
             onValueChange={(isEnabled) => void updateTideAsync({ isTideEnabled: isEnabled })}
@@ -113,8 +114,8 @@ export default function SettingsScreen() {
       {/* 2. Backup */}
       <Section title="Backup">
         <Text style={styles.hint}>
-          {settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}.` : 'Never backed up.'} Backups are
-          plain ZIP files (audio + text) that you own.
+          {settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}.` : 'No backups yet.'} A backup is a
+          ZIP of your audio files and text that you can open without Sediment.
         </Text>
         <AppButton
           label={busyAction === 'export' ? 'Backing up…' : 'Back up now'}
@@ -129,8 +130,8 @@ export default function SettingsScreen() {
         />
         <Text style={styles.hint}>
           {settings.backupFolderUri
-            ? `Backups go to your chosen folder: ${describeFolder(settings.backupFolderUri)}`
-            : 'Tip: choose a folder that your own sync app (Google Drive, iCloud Drive, Syncthing…) watches. Sediment itself never goes online.'}
+            ? `Saving to ${describeFolder(settings.backupFolderUri)}`
+            : 'Pick a folder once and backups go straight there. If Google Drive, iCloud Drive or Syncthing syncs that folder, you get an off-phone copy without Sediment going online.'}
         </Text>
         <View style={styles.buttonRow}>
           <AppButton
@@ -157,7 +158,7 @@ export default function SettingsScreen() {
               if (restoreResult) {
                 Alert.alert(
                   'Restored',
-                  `${restoreResult.addedCount} ideas added. ${restoreResult.skippedCount} were already here and were left as they are.`
+                  `Added ${restoreResult.addedCount}. Skipped ${restoreResult.skippedCount} already on this phone.`
                 );
               }
             })
@@ -168,8 +169,8 @@ export default function SettingsScreen() {
       {/* 3. Import */}
       <Section title="Import">
         <Text style={styles.hint}>
-          Bring in old voice memos. They keep their original dates, so last year’s ideas go straight to the depths and can
-          resurface right away.
+          Bring in old voice memos. They keep their original dates, so a memo from last year is ready to come back
+          straight away.
         </Text>
         <AppButton
           label={busyAction === 'import' ? 'Importing…' : 'Import recordings'}
@@ -185,7 +186,7 @@ export default function SettingsScreen() {
 
       {/* 4. Released */}
       <Section title={`Released (${releasedFragments.length})`}>
-        <Text style={styles.hint}>Released ideas are deleted for good after 30 days. Tap one to restore it.</Text>
+        <Text style={styles.hint}>Deleted permanently 30 days after release. Tap one to restore it.</Text>
         {releasedFragments.map((fragment) => (
           <FragmentRow
             key={fragment.id}
@@ -196,13 +197,15 @@ export default function SettingsScreen() {
         ))}
       </Section>
 
-      {/* Privacy receipt */}
-      <Section title="Privacy receipt">
+      {/* About */}
+      <Section title="About">
         <Text style={styles.hint}>
-          • Microphone: only while the capture screen is open.{'\n'}• Notifications: one local reminder a day, created on
-          this phone.{'\n'}• Files: only the backup folder or files you pick.{'\n'}• Internet: none. No account, no
-          analytics, no cloud, no AI.
+          Sediment works offline. No account, no analytics, no ads. The microphone is used only on the recording screen.
         </Text>
+        <View style={styles.linkList}>
+          <LinkRow label="About Sediment" onPress={() => router.push('/about')} />
+          <LinkRow label="Privacy Policy" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'privacy' } })} />
+        </View>
       </Section>
     </ScrollView>
   );
@@ -222,20 +225,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function describeImportResult(importResult: ImportResult): string {
   const lines = [
     importResult.importedCount === 1
-      ? '1 recording sank into the depths.'
-      : `${importResult.importedCount} recordings sank into the depths.`,
+      ? 'Imported 1 recording.'
+      : `Imported ${importResult.importedCount} recordings.`,
   ];
   if (importResult.failedFiles.length > 0) {
     lines.push('', 'Not imported:');
     for (const failedFile of importResult.failedFiles) lines.push(`• ${failedFile.fileName}: ${failedFile.reason}`);
   }
   return lines.join('\n');
-}
-
-/** 19:00 → "7:00 pm". */
-function formatClockTime(hour: number, minute: number): string {
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${minute.toString().padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
 }
 
 /** Shortens a folder URI to its last readable segment for display. */
@@ -247,12 +244,13 @@ function describeFolder(folderUri: string): string {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  content: { padding: SPACING.lg, gap: SPACING.lg, paddingBottom: SPACING.xxl },
-  section: { backgroundColor: COLORS.surface, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.md },
-  sectionTitle: { color: COLORS.accent, fontSize: FONT_SIZE.caption, letterSpacing: 1.2, textTransform: 'uppercase' },
+  content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl },
+  section: { paddingVertical: SPACING.lg, gap: SPACING.md, borderBottomWidth: HAIRLINE_WIDTH, borderBottomColor: COLORS.border },
+  sectionTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
+  linkList: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.md },
   settingLabel: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, flex: 1 },
-  tideTime: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontVariant: ['tabular-nums'] },
+  tideTime: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontFamily: FONT_FAMILY.mono },
   stepButton: { width: 64 },
   hint: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, lineHeight: 22 },
   buttonRow: { flexDirection: 'row', gap: SPACING.sm },

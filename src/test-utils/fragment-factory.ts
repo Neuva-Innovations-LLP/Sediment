@@ -30,6 +30,8 @@ export function makeFragment(overrides: Partial<Fragment> = {}): Fragment {
     sinkLevel: 0,
     releasedAt: null,
     isImported: false,
+    musicalKey: null,
+    tempoBpm: null,
     ...overrides,
   };
 }

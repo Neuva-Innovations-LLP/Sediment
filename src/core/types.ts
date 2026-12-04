@@ -54,6 +54,10 @@ export interface Fragment {
   releasedAt: number | null;
   /** True if it came from "import audio" rather than in-app capture. */
   isImported: boolean;
+  /** Musical key, e.g. "A minor" or "F♯ major" (see core/musical-details.ts), if the user set one. */
+  musicalKey: string | null;
+  /** Tempo in beats per minute, if the user set one. */
+  tempoBpm: number | null;
 }
 
 /**

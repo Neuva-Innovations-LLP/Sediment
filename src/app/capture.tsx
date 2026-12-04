@@ -28,7 +28,7 @@ import { getSettingsAsync } from '@/data/settings-repository';
 import { createAudioFragmentAsync, createTextFragmentAsync } from '@/services/fragment-service';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
-import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
 /**
  * Voice-memo quality: mono AAC at 64 kbps ≈ 0.5 MB per minute.
@@ -134,29 +134,28 @@ function AudioCapture() {
   if (capturePhase === 'permission_denied') {
     return (
       <CenteredMessage
-        title="Microphone is off"
-        body="Sediment needs the microphone to catch your hums. You can turn it on in your phone's Settings. Recordings never leave your device."
+        title="Microphone access is off"
+        body="Turn it on for Sediment in your phone’s settings to record. Recordings stay on this phone."
       />
     );
   }
   if (capturePhase === 'error') {
-    return <CenteredMessage title="Couldn't record" body="Something went wrong with the microphone. Please try again." />;
+    return <CenteredMessage title="Couldn’t record" body="The microphone didn’t start. Close this and try again." />;
   }
 
   if (capturePhase === 'review' && recordedUri) {
     return (
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Text style={styles.bigTime}>{formatDuration(recordedDurationMs)}</Text>
-        <Text style={styles.hint}>Caught it. Add a word or a lyric line if you like.</Text>
         <TextInput
           style={styles.noteInput}
-          placeholder="Optional note…"
+          placeholder="Add a note (optional)"
           placeholderTextColor={COLORS.textMuted}
           value={noteText}
           onChangeText={setNoteText}
           multiline
         />
-        <AppButton label="Let it sink" variant="primary" onPress={saveAsync} isDisabled={isSaving} />
+        <AppButton label="Save" variant="primary" onPress={saveAsync} isDisabled={isSaving} />
         <AppButton label="Discard" variant="ghost" onPress={discard} />
       </KeyboardAvoidingView>
     );
@@ -166,7 +165,7 @@ function AudioCapture() {
   const meterLevel = normalizeMeterLevel(recorderState.metering);
   return (
     <View style={styles.screen}>
-      <Text style={styles.recordingLabel}>{capturePhase === 'recording' ? '● Recording' : 'Getting ready…'}</Text>
+      <Text style={styles.recordingLabel}>{capturePhase === 'recording' ? 'Recording' : 'Starting…'}</Text>
       <Text style={styles.bigTime}>{formatDuration(recorderState.durationMillis)}</Text>
       <View style={styles.meterTrack}>
         <View style={[styles.meterFill, { width: `${meterLevel * 100}%` }]} />
@@ -227,14 +226,14 @@ function TextCapture() {
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <TextInput
         style={styles.lyricInput}
-        placeholder="A line, a title, a feeling…"
+        placeholder="Write a line"
         placeholderTextColor={COLORS.textMuted}
         value={bodyText}
         onChangeText={setBodyText}
         autoFocus
         multiline
       />
-      <AppButton label="Let it sink" variant="primary" onPress={saveAsync} isDisabled={!canSave} />
+      <AppButton label="Save" variant="primary" onPress={saveAsync} isDisabled={!canSave} />
     </KeyboardAvoidingView>
   );
 }
@@ -256,9 +255,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, padding: SPACING.lg, gap: SPACING.md, backgroundColor: COLORS.background, justifyContent: 'center' },
   centered: { alignItems: 'stretch' },
   recordingLabel: { color: COLORS.recording, fontSize: FONT_SIZE.body, fontWeight: '600', textAlign: 'center' },
-  bigTime: { color: COLORS.textPrimary, fontSize: 56, fontWeight: '200', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  meterTrack: { height: 6, borderRadius: 3, backgroundColor: COLORS.surfaceRaised, overflow: 'hidden', marginVertical: SPACING.lg },
-  meterFill: { height: 6, backgroundColor: COLORS.accent },
+  bigTime: { color: COLORS.textPrimary, fontSize: 52, fontFamily: FONT_FAMILY.mono, textAlign: 'center' },
+  meterTrack: { height: 4, borderRadius: 2, backgroundColor: COLORS.surfaceRaised, overflow: 'hidden', marginVertical: SPACING.lg },
+  meterFill: { height: 4, backgroundColor: COLORS.recording },
   stopButton: { marginTop: SPACING.lg },
   hint: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, textAlign: 'center' },
   messageTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontWeight: '600', textAlign: 'center' },

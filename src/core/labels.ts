@@ -80,3 +80,9 @@ export function getTitleFromFileName(fileName: string): string {
 function pluralize(count: number, unitName: string): string {
   return `${count} ${unitName}${count === 1 ? '' : 's'}`;
 }
+
+/** 24-hour clock time → "7:00 pm". */
+export function formatClockTime(hour: number, minute: number): string {
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${hour12}:${minute.toString().padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
+}

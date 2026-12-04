@@ -14,7 +14,7 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import type { SinkLayer, SinkLayerCounts } from '@/core/types';
 import { SINK_LAYERS_TOP_DOWN } from '@/engines/sink-engine';
-import { COLORS, FONT_SIZE, SINK_LAYER_COLORS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SINK_LAYER_COLORS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme';
 
 interface SinkColumnProps {
   layerCounts: SinkLayerCounts;
@@ -56,7 +56,7 @@ function SinkBand({ sinkLayer, fragmentCount }: { sinkLayer: SinkLayer; fragment
       ))}
       <Text style={styles.bandName}>{SINK_LAYER_NAMES[sinkLayer]}</Text>
       <Text style={styles.bandCount}>
-        {fragmentCount === 0 ? '—' : `${fragmentCount} ${fragmentCount === 1 ? 'idea' : 'ideas'}`}
+        {fragmentCount === 0 ? '–' : fragmentCount}
       </Text>
     </View>
   );
@@ -115,15 +115,15 @@ function describeColumn(layerCounts: SinkLayerCounts): string {
 }
 
 const styles = StyleSheet.create({
-  column: { borderRadius: 22, overflow: 'hidden' },
+  column: { borderRadius: RADIUS.lg, overflow: 'hidden' },
   band: {
-    height: 78,
+    height: 64,
     paddingHorizontal: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   bandName: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
-  bandCount: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body },
+  bandCount: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, fontFamily: FONT_FAMILY.mono },
   particle: { position: 'absolute', backgroundColor: COLORS.accent },
 });

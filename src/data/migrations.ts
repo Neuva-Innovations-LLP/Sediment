@@ -67,6 +67,15 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    description: 'musical key and tempo on fragments',
+    sql: `
+      -- Optional musical details a songwriter can attach to an idea.
+      ALTER TABLE fragments ADD COLUMN musical_key TEXT;
+      ALTER TABLE fragments ADD COLUMN tempo_bpm INTEGER;
+    `,
+  },
 ];
 
 /** Latest schema version the app knows about. */

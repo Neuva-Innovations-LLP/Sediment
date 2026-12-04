@@ -31,6 +31,26 @@ const AUDIO_MIME_EXTENSIONS: Record<string, string> = {
   'audio/webm': 'webm',
 };
 
+/** Extension → MIME type, for handing a file to the share sheet. */
+const AUDIO_EXTENSION_MIME_TYPES: Record<string, string> = {
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  mp3: 'audio/mpeg',
+  ogg: 'audio/ogg',
+  opus: 'audio/opus',
+  wav: 'audio/wav',
+  amr: 'audio/amr',
+  '3gp': 'audio/3gpp',
+  flac: 'audio/flac',
+  webm: 'audio/webm',
+};
+
+/** MIME type for an audio file name, e.g. "original.mp3" → "audio/mpeg". Falls back to "audio/*". */
+export function getAudioMimeType(fileName: string): string {
+  const extension = /\.([A-Za-z0-9]{1,5})$/.exec(fileName)?.[1]?.toLowerCase();
+  return (extension && AUDIO_EXTENSION_MIME_TYPES[extension]) ?? 'audio/*';
+}
+
 /**
  * Chooses a safe extension for an imported audio file.
  * Uses the file name's extension when it looks valid (1–5 letters/digits), else the

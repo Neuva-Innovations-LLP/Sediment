@@ -25,6 +25,10 @@ export interface FragmentRow {
   released_at: number | null;
   /** SQLite has no boolean type: 0 or 1. */
   is_imported: number;
+  /** Added in schema v2. Optional so backups made before v2 still read. */
+  musical_key?: string | null;
+  /** Added in schema v2. Optional so backups made before v2 still read. */
+  tempo_bpm?: number | null;
 }
 
 /** Raw row of the `impressions` table. */
@@ -57,6 +61,8 @@ export function rowToFragment(row: FragmentRow): Fragment {
     sinkLevel: row.sink_level,
     releasedAt: row.released_at,
     isImported: row.is_imported === 1,
+    musicalKey: row.musical_key ?? null,
+    tempoBpm: row.tempo_bpm ?? null,
   };
 }
 
@@ -78,6 +84,8 @@ export function fragmentToRow(fragment: Fragment): FragmentRow {
     sink_level: fragment.sinkLevel,
     released_at: fragment.releasedAt,
     is_imported: fragment.isImported ? 1 : 0,
+    musical_key: fragment.musicalKey,
+    tempo_bpm: fragment.tempoBpm,
   };
 }
 
@@ -126,6 +134,8 @@ export const FRAGMENT_COLUMN_NAMES: Record<keyof Fragment, keyof FragmentRow> = 
   sinkLevel: 'sink_level',
   releasedAt: 'released_at',
   isImported: 'is_imported',
+  musicalKey: 'musical_key',
+  tempoBpm: 'tempo_bpm',
 };
 
 /**

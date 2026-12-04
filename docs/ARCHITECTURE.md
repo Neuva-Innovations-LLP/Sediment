@@ -41,6 +41,8 @@ Import rule: a layer may only import from layers **below** it.
 | Types | `src/core/types.ts` | `Fragment`, `Impression`, decisions, states |
 | Labels | `src/core/labels.ts` | Auto titles, relative ages, durations, import titles |
 | Ids / random | `src/core/ids.ts`, `src/core/random.ts` | ULIDs; seedable randomness |
+| Musical details | `src/core/musical-details.ts` | Key strings, short key labels, tempo clamping, tap tempo |
+| Audio files | `src/core/audio-files.ts` | Audio file names, extensions, MIME types |
 | Sink engine | `src/engines/sink-engine.ts` | Which layer a fragment is in; layer counts |
 | Resurface engine | `src/engines/resurface-engine.ts` | Eligibility, scoring, weighted pick, effect of each decision |
 | Database | `src/data/database.ts`, `src/data/migrations.ts` | Opens SQLite, runs versioned migrations |
@@ -50,8 +52,10 @@ Import rule: a layer may only import from layers **below** it.
 | Tide notifications | `src/services/tide-notifications.ts` | Daily local notification + tap routing |
 | Backup | `src/services/backup-format.ts`, `src/services/backup-service.ts` | Open ZIP format (pure) + export to folder/share sheet + merge restore |
 | Import | `src/services/import-service.ts` | Import old recordings with their original dates |
+| Share | `src/services/share-service.ts` | Send one idea to another app through the share sheet |
+| Legal | `src/legal/legal-documents.ts`, `src/legal/open-source-licenses.ts` | Privacy Policy and Terms (single source for app and `docs/legal/`); generated licence list |
 | Hooks | `src/hooks/use-focus-data.ts`, `src/hooks/use-now.ts` | Reload on focus; clock read once per screen |
-| UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, player, sink column, fragment row |
+| UI | `src/ui/theme.ts`, `src/ui/components/*` | Theme tokens; button, player (speed, loop, scrub), key/tempo sheet, link row, sink column, fragment row |
 
 (The table is updated as modules land; see DEVLOG for when.)
 

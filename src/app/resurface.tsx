@@ -17,6 +17,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatCaptureMoment, formatRelativeAge, formatTimeUntil } from '@/core/labels';
+import { formatMusicalDetails } from '@/core/musical-details';
 import type { Fragment, ResurfaceDecision, ResurfaceMode } from '@/core/types';
 import { getSinkLayer } from '@/engines/sink-engine';
 import {
@@ -28,7 +29,7 @@ import {
 import { useNowMs } from '@/hooks/use-now';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
-import { COLORS, FONT_SIZE, RADIUS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme';
 
 /**
  * The banner shown after a decision. It must be obvious: with several cards in
@@ -38,13 +39,13 @@ import { COLORS, FONT_SIZE, RADIUS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme
 function describeDecision(decision: ResurfaceDecision, updatedFragment: Fragment, nowMs: number): string {
   switch (decision) {
     case 'rescue':
-      return '🛟 Rescued to your Workbench';
+      return 'Moved to the Workbench';
     case 'combine':
-      return '🔗 Kept on your Workbench to combine';
+      return 'On the Workbench, marked to combine';
     case 'let_sink':
-      return `🌊 Sinking again. Back ${formatTimeUntil(updatedFragment.nextSurfaceAt, nowMs)}`;
+      return `Sinking again. Back ${formatTimeUntil(updatedFragment.nextSurfaceAt, nowMs)}`;
     case 'release':
-      return '🍂 Released. Restorable for 30 days in Settings';
+      return 'Released. Restore it from Settings within 30 days';
   }
 }
 
@@ -76,9 +77,9 @@ export default function ResurfaceScreen() {
   if (hasSessionFailed) {
     return (
       <View style={[styles.screen, styles.centered]}>
-        <Text style={styles.emptyTitle}>Couldn’t bring ideas up</Text>
-        <Text style={styles.emptyBody}>Something went wrong reading your Sink. Please go back and try again.</Text>
-        <AppButton label="Back to the Sink" onPress={() => router.back()} />
+        <Text style={styles.emptyTitle}>Couldn’t load ideas</Text>
+        <Text style={styles.emptyBody}>Go back and try again. Your ideas are safe.</Text>
+        <AppButton label="Back" onPress={() => router.back()} />
       </View>
     );
   }
@@ -94,11 +95,9 @@ export default function ResurfaceScreen() {
   if (cards.length === 0) {
     return (
       <View style={[styles.screen, styles.centered]}>
-        <Text style={styles.emptyTitle}>The water is still</Text>
-        <Text style={styles.emptyBody}>
-          Nothing has sunk deep enough to come back yet. Ideas need about three days in the Sink before they can resurface.
-        </Text>
-        <AppButton label="Back to the Sink" onPress={() => router.back()} />
+        <Text style={styles.emptyTitle}>Nothing to bring up yet</Text>
+        <Text style={styles.emptyBody}>An idea has to spend at least three days in the sink before it can come back.</Text>
+        <AppButton label="Back" onPress={() => router.back()} />
       </View>
     );
   }
@@ -107,8 +106,7 @@ export default function ResurfaceScreen() {
     return (
       <View style={[styles.screen, styles.centered]}>
         {lastConfirmation && <DecisionBanner text={lastConfirmation} />}
-        <Text style={styles.emptyTitle}>Back to the depths</Text>
-        <Text style={styles.emptyBody}>That’s all for now. More ideas will drift up over time.</Text>
+        <Text style={styles.emptyTitle}>That’s all for now</Text>
         <AppButton label="Done" variant="primary" onPress={() => router.back()} />
       </View>
     );
@@ -124,7 +122,7 @@ export default function ResurfaceScreen() {
     try {
       const decisionResult = await decideOnCardAsync(database, currentCard, decision);
       if (!decisionResult.isSaved) {
-        Alert.alert('Workbench is full', 'Finish, sink or release something on your Workbench first, or let this one sink for now.');
+        Alert.alert('Workbench is full', 'It holds five ideas. Sink or release one there first, or let this one sink for now.');
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -133,7 +131,7 @@ export default function ResurfaceScreen() {
     } catch (caughtError) {
       // Never fail silently: tell the user and log the real reason for bug reports.
       console.warn(`[resurface] decision "${decision}" failed:`, caughtError);
-      Alert.alert('That didn’t save', 'Something went wrong. Your idea is unchanged. Please try again.');
+      Alert.alert('Didn’t save', 'Your idea is unchanged. Try again.');
     } finally {
       setIsDeciding(false);
     }
@@ -145,16 +143,19 @@ export default function ResurfaceScreen() {
       {lastConfirmation && <DecisionBanner key={`banner-${cardIndex}`} text={lastConfirmation} />}
       {cards.length > 1 && (
         <Text style={styles.progress}>
-          Idea {cardIndex + 1} of {cards.length}
+          {cardIndex + 1} / {cards.length}
         </Text>
       )}
 
       {/* key = fragment id, so each new card slides in visibly. */}
       <CardEntrance key={fragment.id}>
         <View style={styles.card}>
-          <Text style={styles.origin}>Back from the {SINK_LAYER_NAMES[sinkLayer]}</Text>
+          <Text style={styles.origin}>From the {SINK_LAYER_NAMES[sinkLayer].toLowerCase()}</Text>
           <Text style={styles.age}>{formatRelativeAge(fragment.createdAt, nowMs)}</Text>
           <Text style={styles.moment}>{formatCaptureMoment(fragment.createdAt)}</Text>
+          {formatMusicalDetails(fragment.musicalKey, fragment.tempoBpm) !== '' && (
+            <Text style={styles.musicalDetails}>{formatMusicalDetails(fragment.musicalKey, fragment.tempoBpm)}</Text>
+          )}
 
           {fragment.title && <Text style={styles.title}>{fragment.title}</Text>}
           {fragment.audioPath && (
@@ -171,12 +172,12 @@ export default function ResurfaceScreen() {
       </CardEntrance>
 
       <View style={styles.decisionGrid}>
-        <AppButton label="🛟 Rescue" tintColor={COLORS.rescue} onPress={() => decideAsync('rescue')} style={styles.decisionButton} isDisabled={isDeciding} />
-        <AppButton label="🌊 Let it sink" onPress={() => decideAsync('let_sink')} style={styles.decisionButton} isDisabled={isDeciding} />
-        <AppButton label="🔗 Combine" onPress={() => decideAsync('combine')} style={styles.decisionButton} isDisabled={isDeciding} />
-        <AppButton label="🍂 Release" tintColor={COLORS.release} onPress={() => decideAsync('release')} style={styles.decisionButton} isDisabled={isDeciding} />
+        <AppButton label="Rescue" tintColor={COLORS.rescue} onPress={() => decideAsync('rescue')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Moves it to the Workbench" />
+        <AppButton label="Let it sink" onPress={() => decideAsync('let_sink')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="It comes back later, after a longer wait" />
+        <AppButton label="Combine" onPress={() => decideAsync('combine')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Moves it to the Workbench to join with another idea" />
+        <AppButton label="Release" tintColor={COLORS.release} onPress={() => decideAsync('release')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Deletes it after 30 days" />
       </View>
-      <Text style={styles.footnote}>Not sure? Just leave. It’ll come back in a week.</Text>
+      <Text style={styles.footnote}>Skip it and it comes back in a week.</Text>
     </ScrollView>
   );
 }
@@ -220,17 +221,25 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.pill,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.surfaceRaised,
-    borderWidth: 1,
-    borderColor: COLORS.accent,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.accent,
   },
   bannerText: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600', textAlign: 'center' },
-  progress: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, fontWeight: '600', textAlign: 'center' },
-  card: { backgroundColor: COLORS.surface, borderRadius: RADIUS.lg, padding: SPACING.lg, gap: SPACING.sm },
-  origin: { color: COLORS.accent, fontSize: FONT_SIZE.caption, letterSpacing: 1.2, textTransform: 'uppercase' },
+  progress: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono, textAlign: 'right' },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: HAIRLINE_WIDTH,
+    borderColor: COLORS.border,
+    padding: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  origin: { color: COLORS.accent, fontSize: FONT_SIZE.body },
+  musicalDetails: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, fontFamily: FONT_FAMILY.mono },
   age: { color: COLORS.textPrimary, fontSize: FONT_SIZE.display, fontWeight: '300' },
-  moment: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body, marginBottom: SPACING.sm },
+  moment: { color: COLORS.textSecondary, fontSize: FONT_SIZE.body },
   title: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '600' },
   body: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, lineHeight: 32, marginTop: SPACING.sm },
   decisionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },

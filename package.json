@@ -39,6 +39,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "jest",
+    "legal:generate": "node scripts/generate-legal-docs.js",
+    "licenses:generate": "node scripts/generate-licenses.js",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint"
   },

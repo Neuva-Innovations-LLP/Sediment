@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
   base: {
     minHeight: 48, // comfortable touch target
     paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.pill,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
   },

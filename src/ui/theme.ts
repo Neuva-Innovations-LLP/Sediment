@@ -4,7 +4,15 @@
  * Visual tokens for Sediment: deep-water blues with a warm sand accent
  * (the "sediment" settling at the bottom). Every screen and component takes
  * colours, spacing and type sizes from here; no hard-coded hex values elsewhere.
+ *
+ * Design direction: a studio notebook, not a startup landing page. Small
+ * corner radii, hairline dividers instead of floating cards, left-aligned
+ * text, monospace for numbers and musical details (like a tape log), and no
+ * emoji or decorative icons. The accent colour is kept for the one action
+ * that matters on each screen.
  */
+
+import { Platform } from 'react-native';
 
 import type { SinkLayer } from '@/core/types';
 
@@ -62,13 +70,21 @@ export const SPACING = {
   xxl: 48,
 } as const;
 
-/** Corner radii. */
+/** Corner radii. Kept small on purpose: big rounded cards read as generic. */
 export const RADIUS = {
-  sm: 8,
-  md: 14,
-  lg: 22,
+  sm: 4,
+  md: 8,
+  lg: 12,
   pill: 999,
 } as const;
+
+/** Font families. System sans for text; monospace for times, counts, keys and tempos. */
+export const FONT_FAMILY = {
+  mono: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+} as const;
+
+/** Thickness of divider lines. */
+export const HAIRLINE_WIDTH = 1;
 
 /** Font sizes. */
 export const FONT_SIZE = {

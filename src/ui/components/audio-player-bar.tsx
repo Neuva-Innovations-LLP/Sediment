@@ -5,17 +5,27 @@
  * Uses expo-audio's useAudioPlayer, which releases the player automatically
  * when the component unmounts.
  *
+ * With `hasPracticeControls`, a second row adds the two things a musician
+ * needs to work a part out from an old hum:
+ * - Speed: 1× → 0.75× → 0.5×, pitch preserved so the key stays right.
+ * - Loop: repeat the recording until stopped.
+ *
+ * The bar can also be scrubbed: tap anywhere on the track to jump there.
+ *
  * It never fails silently: if the file is missing, or the player reports a
  * decode error, it shows a short message instead of a dead play button.
  */
 
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
 import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
-import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+
+/** Playback speeds offered, in the order the Speed button cycles through them. */
+const PLAYBACK_RATES = [1, 0.75, 0.5] as const;
 
 interface AudioPlayerBarProps {
   /** Relative audio path as stored in the database. */
@@ -24,23 +34,28 @@ interface AudioPlayerBarProps {
   knownDurationMs?: number | null;
   /** Called the first time playback starts (to mark the fragment as touched). */
   onFirstPlay?: () => void;
+  /** Shows the speed and loop row. Off on resurface cards, where the decision matters more. */
+  hasPracticeControls?: boolean;
 }
 
 /** Compact audio player for a fragment. */
-export function AudioPlayerBar({ audioPath, knownDurationMs, onFirstPlay }: AudioPlayerBarProps) {
+export function AudioPlayerBar(props: AudioPlayerBarProps) {
   // Checked once per path: a missing file can't be fixed by re-rendering.
-  const [isFileMissing] = useState(() => !doesAudioFileExist(audioPath));
+  const [isFileMissing] = useState(() => !doesAudioFileExist(props.audioPath));
   if (isFileMissing) {
-    return <PlayerMessage text="The recording file for this idea is missing." />;
+    return <PlayerMessage text="The recording file is missing." />;
   }
-  return <LoadedPlayer audioPath={audioPath} knownDurationMs={knownDurationMs} onFirstPlay={onFirstPlay} />;
+  return <LoadedPlayer {...props} />;
 }
 
 /** The actual player; only mounted when the file exists. */
-function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay }: AudioPlayerBarProps) {
+function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeControls = false }: AudioPlayerBarProps) {
   const player = useAudioPlayer({ uri: getAudioFileUri(audioPath) });
   const playerStatus = useAudioPlayerStatus(player);
   const [hasPlayed, setHasPlayed] = useState(false);
+  const [rateIndex, setRateIndex] = useState(0);
+  const [isLooping, setIsLooping] = useState(false);
+  const [trackWidth, setTrackWidth] = useState(0);
 
   // Surface decode errors in the dev terminal too, so bug reports have the real reason.
   useEffect(() => {
@@ -48,7 +63,7 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay }: AudioPlayerBa
   }, [audioPath, playerStatus.error]);
 
   if (playerStatus.error) {
-    return <PlayerMessage text="This recording can’t be played on this phone." />;
+    return <PlayerMessage text="This phone can’t play this recording." />;
   }
 
   const durationSeconds = playerStatus.duration || (knownDurationMs ? knownDurationMs / 1000 : 0);
@@ -70,25 +85,123 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay }: AudioPlayerBa
     player.play();
   };
 
+  const cycleRate = () => {
+    const nextRateIndex = (rateIndex + 1) % PLAYBACK_RATES.length;
+    setRateIndex(nextRateIndex);
+    applyPlaybackRate(player, PLAYBACK_RATES[nextRateIndex]);
+  };
+
+  const toggleLoop = () => {
+    const nextIsLooping = !isLooping;
+    setIsLooping(nextIsLooping);
+    applyLooping(player, nextIsLooping);
+  };
+
+  const seekToTouch = (event: GestureResponderEvent) => {
+    if (trackWidth <= 0 || durationSeconds <= 0) return;
+    const touchRatio = Math.min(1, Math.max(0, event.nativeEvent.locationX / trackWidth));
+    void player.seekTo(touchRatio * durationSeconds);
+  };
+
   return (
-    <View style={styles.container}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={playerStatus.playing ? 'Pause' : 'Play'}
-        onPress={togglePlayback}
-        disabled={!playerStatus.isLoaded}
-        style={({ pressed }) => [styles.playButton, pressed && styles.pressed, !playerStatus.isLoaded && styles.loading]}
-      >
-        <Text style={styles.playIcon}>{playerStatus.playing ? '❚❚' : '▶'}</Text>
-      </Pressable>
-      <View style={styles.track}>
-        <View style={[styles.trackFill, { width: `${progressRatio * 100}%` }]} />
+    <View style={styles.wrapper}>
+      <View style={styles.mainRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={playerStatus.playing ? 'Pause' : 'Play'}
+          onPress={togglePlayback}
+          disabled={!playerStatus.isLoaded}
+          hitSlop={8}
+          style={({ pressed }) => [styles.playButton, pressed && styles.pressed, !playerStatus.isLoaded && styles.loading]}
+        >
+          {playerStatus.playing ? <PauseIcon /> : <PlayIcon />}
+        </Pressable>
+        <Pressable
+          style={styles.trackHitArea}
+          onPress={seekToTouch}
+          onLayout={(event: LayoutChangeEvent) => setTrackWidth(event.nativeEvent.layout.width)}
+          accessibilityLabel="Playback position"
+          accessibilityHint="Tap to jump to a point in the recording"
+        >
+          <View style={styles.track}>
+            <View style={[styles.trackFill, { width: `${progressRatio * 100}%` }]} />
+          </View>
+        </Pressable>
+        <Text style={styles.timeText}>
+          {playerStatus.isLoaded
+            ? `${formatDuration(playerStatus.currentTime * 1000)} / ${formatDuration(durationSeconds * 1000)}`
+            : '–:–– / –:––'}
+        </Text>
       </View>
-      <Text style={styles.timeText}>
-        {playerStatus.isLoaded
-          ? `${formatDuration(playerStatus.currentTime * 1000)} / ${formatDuration(durationSeconds * 1000)}`
-          : 'Loading…'}
-      </Text>
+
+      {hasPracticeControls && (
+        <View style={styles.practiceRow}>
+          <ToggleChip
+            label={`Speed ${PLAYBACK_RATES[rateIndex]}×`}
+            isActive={rateIndex !== 0}
+            onPress={cycleRate}
+            accessibilityHint="Changes playback speed without changing pitch"
+          />
+          <ToggleChip label="Loop" isActive={isLooping} onPress={toggleLoop} accessibilityHint="Repeats the recording" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * expo-audio exposes speed and looping as writable properties on the native
+ * player object. These writes live outside the component so React's rules
+ * (no mutating hook results during render) are clearly respected: they only
+ * ever run from a tap handler.
+ */
+function applyPlaybackRate(player: AudioPlayer, playbackRate: number): void {
+  // Keep the pitch: slowed-down audio in the wrong key is useless for working out a part.
+  player.shouldCorrectPitch = true;
+  player.setPlaybackRate(playbackRate, 'high');
+}
+
+/** Turns looping on or off. See applyPlaybackRate. */
+function applyLooping(player: AudioPlayer, isLooping: boolean): void {
+  player.loop = isLooping;
+}
+
+/** A small on/off control for the practice row. */
+function ToggleChip({
+  label,
+  isActive,
+  onPress,
+  accessibilityHint,
+}: {
+  label: string;
+  isActive: boolean;
+  onPress: () => void;
+  accessibilityHint: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: isActive }}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      style={({ pressed }) => [styles.chip, isActive && styles.chipActive, pressed && styles.pressed]}
+    >
+      <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Right-pointing triangle drawn with borders (no icon font needed). */
+function PlayIcon() {
+  return <View style={styles.playTriangle} />;
+}
+
+/** Two vertical bars. */
+function PauseIcon() {
+  return (
+    <View style={styles.pauseIcon}>
+      <View style={styles.pauseBar} />
+      <View style={styles.pauseBar} />
     </View>
   );
 }
@@ -102,22 +215,49 @@ function PlayerMessage({ text }: { text: string }) {
   );
 }
 
+const PLAY_BUTTON_SIZE = 44;
+
 const styles = StyleSheet.create({
-  container: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  wrapper: { gap: SPACING.sm },
+  mainRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   playButton: {
-    width: 44,
-    height: 44,
+    width: PLAY_BUTTON_SIZE,
+    height: PLAY_BUTTON_SIZE,
     borderRadius: RADIUS.pill,
     backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.75 },
+  pressed: { opacity: 0.7 },
   loading: { opacity: 0.4 },
-  playIcon: { color: COLORS.onAccent, fontSize: FONT_SIZE.body, fontWeight: '700' },
-  track: { flex: 1, height: 4, borderRadius: 2, backgroundColor: COLORS.surfaceRaised, overflow: 'hidden' },
-  trackFill: { height: 4, backgroundColor: COLORS.accent },
-  timeText: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, minWidth: 72, textAlign: 'right' },
+  playTriangle: {
+    width: 0,
+    height: 0,
+    marginLeft: 3, // optical centring: a triangle's visual centre sits left of its box centre
+    borderTopWidth: 8,
+    borderBottomWidth: 8,
+    borderLeftWidth: 13,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: COLORS.onAccent,
+  },
+  pauseIcon: { flexDirection: 'row', gap: 4 },
+  pauseBar: { width: 4, height: 15, borderRadius: 1, backgroundColor: COLORS.onAccent },
+  trackHitArea: { flex: 1, paddingVertical: SPACING.md },
+  track: { height: 3, borderRadius: 2, backgroundColor: COLORS.surfaceRaised, overflow: 'hidden' },
+  trackFill: { height: 3, backgroundColor: COLORS.accent },
+  timeText: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono, minWidth: 84, textAlign: 'right' },
+  practiceRow: { flexDirection: 'row', gap: SPACING.sm, paddingLeft: PLAY_BUTTON_SIZE + SPACING.md },
+  chip: {
+    paddingVertical: 6,
+    paddingHorizontal: SPACING.sm + 2,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  chipActive: { borderColor: COLORS.accent, backgroundColor: COLORS.surfaceRaised },
+  chipLabel: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption, fontFamily: FONT_FAMILY.mono },
+  chipLabelActive: { color: COLORS.accent },
   messageBox: { padding: SPACING.sm, borderRadius: RADIUS.sm, backgroundColor: COLORS.surfaceRaised },
   messageText: { color: COLORS.release, fontSize: FONT_SIZE.caption },
 });
