@@ -9,7 +9,8 @@
  *   ├── manifest.json                 format id + version, counts, export time
  *   ├── db.json                       { fragments: FragmentRow[], impressions: ImpressionRow[] }
  *   └── fragments/<fragmentId>/
- *       ├── original.m4a              the recording (if any)
+ *       ├── original.<ext>            the recording (if any): m4a for in-app recordings,
+ *       │                             the original format for imports (mp3, ogg…)
  *       └── lyric.md                  title + text (if any), human-readable
  *
  * Rows use the same snake_case shape as the database. `audio_path` stays
@@ -18,7 +19,8 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
-import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME, ORIGINAL_AUDIO_FILE_NAME } from '@/core/constants';
+import { getFileNameFromPath, getOriginalAudioFileName, isOriginalAudioFileName } from '@/core/audio-files';
+import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME } from '@/core/constants';
 import type { FragmentRow, ImpressionRow } from '@/data/row-mappers';
 
 /** Identifies a Sediment backup (so random ZIPs are rejected with a clear message). */
@@ -41,6 +43,8 @@ export interface BackupContents {
   impressionRows: ImpressionRow[];
   /** Audio bytes by fragment id. */
   audioBytesByFragmentId: Map<string, Uint8Array>;
+  /** Audio file name ("original.<ext>") by fragment id; filled when unpacking. */
+  audioFileNameByFragmentId?: Map<string, string>;
 }
 
 /** Why a file could not be read as a backup. */
@@ -82,7 +86,9 @@ export function packBackup(contents: Omit<BackupContents, 'manifest'> & { appVer
     const folderPath = `fragments/${fragmentRow.id}`;
     const audioBytes = contents.audioBytesByFragmentId.get(fragmentRow.id);
     // m4a is already compressed: store it as-is (level 0) to save time and battery.
-    if (audioBytes) zipEntries[`${folderPath}/${ORIGINAL_AUDIO_FILE_NAME}`] = [audioBytes, { level: 0 }];
+    // Keep the real file name ("original.mp3", "original.m4a"…) so the format survives restore.
+    const audioFileName = fragmentRow.audio_path ? getFileNameFromPath(fragmentRow.audio_path) : getOriginalAudioFileName();
+    if (audioBytes) zipEntries[`${folderPath}/${audioFileName}`] = [audioBytes, { level: 0 }];
     const lyricMarkdown = createLyricMarkdown(fragmentRow);
     if (lyricMarkdown) zipEntries[`${folderPath}/${LYRIC_FILE_NAME}`] = strToU8(lyricMarkdown);
   }
@@ -120,13 +126,20 @@ export function unpackBackup(zipBytes: Uint8Array): BackupContents {
   const fragmentRows = databaseJson.fragments ?? [];
   const impressionRows = databaseJson.impressions ?? [];
 
+  // Find each fragment's audio entry, whatever its extension ("fragments/<id>/original.<ext>").
   const audioBytesByFragmentId = new Map<string, Uint8Array>();
-  for (const fragmentRow of fragmentRows) {
-    const audioBytes = zipEntries[`fragments/${fragmentRow.id}/${ORIGINAL_AUDIO_FILE_NAME}`];
-    if (audioBytes) audioBytesByFragmentId.set(fragmentRow.id, audioBytes);
+  const audioFileNameByFragmentId = new Map<string, string>();
+  const fragmentIds = new Set(fragmentRows.map((fragmentRow) => fragmentRow.id));
+  for (const [entryPath, entryBytes] of Object.entries(zipEntries)) {
+    const pathParts = entryPath.split('/');
+    if (pathParts.length !== 3 || pathParts[0] !== 'fragments') continue;
+    const [, fragmentId, entryFileName] = pathParts;
+    if (!fragmentIds.has(fragmentId) || !isOriginalAudioFileName(entryFileName)) continue;
+    audioBytesByFragmentId.set(fragmentId, entryBytes);
+    audioFileNameByFragmentId.set(fragmentId, entryFileName);
   }
 
-  return { manifest, fragmentRows, impressionRows, audioBytesByFragmentId };
+  return { manifest, fragmentRows, impressionRows, audioBytesByFragmentId, audioFileNameByFragmentId };
 }
 
 /** Parses UTF-8 JSON bytes, turning syntax errors into BackupFormatError. */

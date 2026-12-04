@@ -191,3 +191,37 @@
 - `npx tsc --noEmit`, `npx expo lint`, `npx jest` re-run after removal (results in the commit for this entry).
 
 ---
+
+## 2026-12-04 · Entry 008 · Fix: imported recordings won't play; "Let it sink" seems to do nothing
+
+**Reported (first device test, Android, Expo Go)**
+- Imported recordings land in the Abyss, show up in a Dive, but can't be played.
+- Tapping "Let it sink" appears to do nothing.
+- The Metro terminal showed no JavaScript errors.
+
+**Diagnosis** (from code reading; no device logs were available, so several plausible causes were fixed together, and every failure path now shows a message instead of failing silently)
+1. **Every import was renamed to `original.m4a`**, whatever its real format (mp3, ogg/opus, amr, wav…). Players use the extension to pick a decoder (iOS AVPlayer strictly; Android less so), so a renamed file can be unplayable.
+2. **No check that the copy worked.** A provider that hands back an unreadable or empty file (e.g. a cloud file not downloaded yet) produced an idea with an empty recording.
+3. **The player failed silently.** If the file was missing or undecodable, the play button simply did nothing.
+4. **Possible wrong dates:** some Android providers report file times in *seconds*. Read as milliseconds that's January 1970, which would send even a brand-new memo to the Abyss.
+5. **"Let it sink" feedback was too weak.** In a Dive of 3, the next card looks almost the same as the previous one ("Back from the Abyss…"), and the confirmation was a small caption, so a successful decision looked like nothing happened. Any error in the decision was also unhandled (no alert).
+
+**What changed**
+- `src/core/audio-files.ts` (new, pure, tested): `getAudioFileExtension` (real extension → MIME type → `m4a`), `original.<ext>` naming helpers, and `normalizeFileTimestamp` (seconds → ms, implausible pre-2000 or missing dates → now, future dates clamped).
+- `src/services/audio-storage.ts`: files are `original.<ext>`; imports keep their extension; copies and moves are verified non-empty (`AudioFileError`); new `doesAudioFileExist`.
+- `src/services/audio-probe.ts` (new): opens a file with a silent, short-lived player to check it decodes and read its **real duration** (resolves the old `TODO(iteration-6)` about import durations). Slow loads (over 8 s) are not treated as failures.
+- `src/services/import-service.ts`: copy → verify → probe → save. Undecodable or unreadable files are cleaned up and returned in `failedFiles` with a reason; Settings now lists them by name after an import.
+- `src/ui/components/audio-player-bar.tsx`: shows "recording file missing" or "can't be played on this phone" instead of a dead button; logs the player's error to the dev terminal; the button is disabled while loading ("Loading…"); shows the known duration before load.
+- `src/app/resurface.tsx`: a prominent animated **banner** after each decision; "Let it sink" now says when the idea will be back ("🌊 Sinking again. Back in 2 months"); each new card slides in; "Idea 2 of 3" made more visible; decision errors and session-start errors show an alert or error screen and are logged.
+- `src/core/labels.ts`: `formatTimeUntil` ("in 3 weeks", "in 2 months"), tested.
+- Backup format: audio entries are `fragments/<id>/original.<ext>`, so imported formats survive a backup and restore (format version unchanged: older backups only contain `original.m4a`, which is still read).
+- Removed the now-unused `ORIGINAL_AUDIO_FILE_NAME` constant.
+
+**Note for testers**
+- Ideas imported **before** this fix may still be broken (wrong extension or a 1970 date). Release them, then import the files again.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 7 suites / 71 tests passing · `npx expo export --platform android` bundles.
+- **Not yet re-tested on the device.** Needed: import the same files again; confirm they play, show a duration and land at the right depth; confirm the banner after "Let it sink".
+
+---

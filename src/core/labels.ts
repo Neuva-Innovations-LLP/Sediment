@@ -42,6 +42,16 @@ export function formatRelativeAge(thenMs: number, nowMs: number): string {
   return pluralize(Math.floor(ageMs / (365 * DAY_MS)), 'year') + ' ago';
 }
 
+/** Formats how far away a future moment is, e.g. "in 3 weeks", "in 2 months", "in 1 year". */
+export function formatTimeUntil(futureMs: number, nowMs: number): string {
+  const remainingMs = Math.max(0, futureMs - nowMs);
+  if (remainingMs < DAY_MS) return 'within a day';
+  if (remainingMs < 14 * DAY_MS) return 'in ' + pluralize(Math.round(remainingMs / DAY_MS), 'day');
+  if (remainingMs < 60 * DAY_MS) return 'in ' + pluralize(Math.round(remainingMs / (7 * DAY_MS)), 'week');
+  if (remainingMs < 365 * DAY_MS) return 'in ' + pluralize(Math.round(remainingMs / (30 * DAY_MS)), 'month');
+  return 'in ' + pluralize(Math.round(remainingMs / (365 * DAY_MS)), 'year');
+}
+
 /** Formats a duration in ms as m:ss, e.g. 14200 → "0:14". */
 export function formatDuration(durationMs: number): string {
   const totalSeconds = Math.max(0, Math.round(durationMs / 1000));

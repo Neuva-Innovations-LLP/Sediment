@@ -3,7 +3,10 @@
  *
  * Where audio files live and how they move. Each fragment gets its own folder:
  *
- *   <document directory>/fragments/<fragmentId>/original.m4a
+ *   <document directory>/fragments/<fragmentId>/original.<ext>
+ *
+ * In-app recordings are always original.m4a. Imported files keep their real
+ * extension (see core/audio-files.ts for why).
  *
  * The database stores the path RELATIVE to the document directory
  * ("fragments/<id>/original.m4a"), because iOS changes the absolute
@@ -12,14 +15,17 @@
 
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { ORIGINAL_AUDIO_FILE_NAME } from '@/core/constants';
+import { getOriginalAudioFileName } from '@/core/audio-files';
 
 /** Name of the top-level folder that holds every fragment's files. */
 export const FRAGMENTS_FOLDER_NAME = 'fragments';
 
+/** Thrown when a copied or written audio file turns out empty or missing. */
+export class AudioFileError extends Error {}
+
 /** Relative path (from the document directory) of a fragment's main audio file. */
-export function getRelativeAudioPath(fragmentId: string): string {
-  return `${FRAGMENTS_FOLDER_NAME}/${fragmentId}/${ORIGINAL_AUDIO_FILE_NAME}`;
+export function getRelativeAudioPath(fragmentId: string, audioFileName: string = getOriginalAudioFileName()): string {
+  return `${FRAGMENTS_FOLDER_NAME}/${fragmentId}/${audioFileName}`;
 }
 
 /** The folder for one fragment (not created until needed). */
@@ -27,9 +33,20 @@ function getFragmentDirectory(fragmentId: string): Directory {
   return new Directory(Paths.document, FRAGMENTS_FOLDER_NAME, fragmentId);
 }
 
+/** The File object for a stored relative audio path. */
+function getStoredAudioFile(relativeAudioPath: string): File {
+  return new File(Paths.document, relativeAudioPath);
+}
+
 /** Resolves a stored relative audio path into a playable file URI. */
 export function getAudioFileUri(relativeAudioPath: string): string {
-  return new File(Paths.document, relativeAudioPath).uri;
+  return getStoredAudioFile(relativeAudioPath).uri;
+}
+
+/** True if the audio file for a stored relative path exists and isn't empty. */
+export function doesAudioFileExist(relativeAudioPath: string): boolean {
+  const audioFile = getStoredAudioFile(relativeAudioPath);
+  return audioFile.exists && audioFile.size > 0;
 }
 
 /**
@@ -40,39 +57,46 @@ export async function saveRecordingAsync(temporaryRecordingUri: string, fragment
   const fragmentDirectory = getFragmentDirectory(fragmentId);
   fragmentDirectory.create({ intermediates: true, idempotent: true });
 
-  const destinationFile = new File(fragmentDirectory, ORIGINAL_AUDIO_FILE_NAME);
+  const destinationFile = new File(fragmentDirectory, getOriginalAudioFileName());
   await new File(temporaryRecordingUri).move(destinationFile);
+  assertNonEmpty(destinationFile);
   return getRelativeAudioPath(fragmentId);
 }
 
 /**
- * Copies an existing audio file (import, or restore) into a fragment's folder.
- * The source file is left untouched. Returns the relative path.
+ * Copies an existing audio file (import) into a fragment's folder, keeping the
+ * given extension. The source file is left untouched. Returns the relative path.
+ * @throws AudioFileError if the copy is missing or empty (e.g. an unreadable cloud file).
  */
-export async function copyAudioIntoFragmentAsync(sourceFile: File, fragmentId: string): Promise<string> {
+export async function copyAudioIntoFragmentAsync(sourceFile: File, fragmentId: string, extension: string): Promise<string> {
   const fragmentDirectory = getFragmentDirectory(fragmentId);
   fragmentDirectory.create({ intermediates: true, idempotent: true });
 
-  const destinationFile = new File(fragmentDirectory, ORIGINAL_AUDIO_FILE_NAME);
+  const audioFileName = getOriginalAudioFileName(extension);
+  const destinationFile = new File(fragmentDirectory, audioFileName);
   if (destinationFile.exists) destinationFile.delete();
   await sourceFile.copy(destinationFile);
-  return getRelativeAudioPath(fragmentId);
+  assertNonEmpty(destinationFile);
+  return getRelativeAudioPath(fragmentId, audioFileName);
 }
 
-/** Writes raw audio bytes (from a backup ZIP) into a fragment's folder. Returns the relative path. */
-export function writeAudioBytes(audioBytes: Uint8Array, fragmentId: string): string {
+/**
+ * Writes raw audio bytes (from a backup ZIP) into a fragment's folder under
+ * `audioFileName` ("original.<ext>"). Returns the relative path.
+ */
+export function writeAudioBytes(audioBytes: Uint8Array, fragmentId: string, audioFileName: string): string {
   const fragmentDirectory = getFragmentDirectory(fragmentId);
   fragmentDirectory.create({ intermediates: true, idempotent: true });
 
-  const destinationFile = new File(fragmentDirectory, ORIGINAL_AUDIO_FILE_NAME);
+  const destinationFile = new File(fragmentDirectory, audioFileName);
   destinationFile.create({ overwrite: true });
   destinationFile.write(audioBytes);
-  return getRelativeAudioPath(fragmentId);
+  return getRelativeAudioPath(fragmentId, audioFileName);
 }
 
 /** Reads a fragment's audio bytes (for backup export), or null if the file is missing. */
 export async function readAudioBytesAsync(relativeAudioPath: string): Promise<Uint8Array | null> {
-  const audioFile = new File(Paths.document, relativeAudioPath);
+  const audioFile = getStoredAudioFile(relativeAudioPath);
   if (!audioFile.exists) return null;
   return audioFile.bytes();
 }
@@ -87,4 +111,11 @@ export function deleteFragmentFiles(fragmentId: string): void {
 export function discardTemporaryRecording(temporaryRecordingUri: string): void {
   const temporaryFile = new File(temporaryRecordingUri);
   if (temporaryFile.exists) temporaryFile.delete();
+}
+
+/** Throws if a file we just wrote is missing or has no bytes. */
+function assertNonEmpty(writtenFile: File): void {
+  if (!writtenFile.exists || writtenFile.size === 0) {
+    throw new AudioFileError(`Audio file is empty or missing: ${writtenFile.name}`);
+  }
 }

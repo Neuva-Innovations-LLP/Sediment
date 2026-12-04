@@ -1,0 +1,80 @@
+/**
+ * core/audio-files.ts
+ *
+ * Pure helpers for audio file names. Imported recordings keep their real
+ * format (mp3, ogg, opus, wav, amr, m4a…) because players, especially iOS
+ * AVPlayer, use the file extension to decide how to decode a local file.
+ * Renaming an mp3 to .m4a can make it unplayable.
+ */
+
+/** Base name of every fragment's main audio file: "original.<ext>". */
+export const ORIGINAL_AUDIO_BASE_NAME = 'original';
+
+/** Extension used for in-app recordings, and as the fallback for unknown files. */
+export const DEFAULT_AUDIO_EXTENSION = 'm4a';
+
+/** Common audio MIME types → extension, for files whose name has no extension (some Android providers). */
+const AUDIO_MIME_EXTENSIONS: Record<string, string> = {
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/ogg': 'ogg',
+  'audio/opus': 'opus',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/amr': 'amr',
+  'audio/3gpp': '3gp',
+  'audio/flac': 'flac',
+  'audio/webm': 'webm',
+};
+
+/**
+ * Chooses a safe extension for an imported audio file.
+ * Uses the file name's extension when it looks valid (1–5 letters/digits), else the
+ * MIME type, else "m4a". Always lowercase, never contains path characters.
+ */
+export function getAudioFileExtension(fileName: string, mimeType?: string | null): string {
+  const nameMatch = /\.([A-Za-z0-9]{1,5})$/.exec(fileName.trim());
+  if (nameMatch) return nameMatch[1].toLowerCase();
+  const mimeExtension = mimeType ? AUDIO_MIME_EXTENSIONS[mimeType.toLowerCase().split(';')[0].trim()] : undefined;
+  return mimeExtension ?? DEFAULT_AUDIO_EXTENSION;
+}
+
+/** "original.<ext>". */
+export function getOriginalAudioFileName(extension: string = DEFAULT_AUDIO_EXTENSION): string {
+  return `${ORIGINAL_AUDIO_BASE_NAME}.${extension}`;
+}
+
+/** The last segment of a relative path: "fragments/ABC/original.mp3" → "original.mp3". */
+export function getFileNameFromPath(relativePath: string): string {
+  const segments = relativePath.split('/');
+  return segments[segments.length - 1];
+}
+
+/** True if a file name is a fragment's main audio file ("original.<ext>"). */
+export function isOriginalAudioFileName(fileName: string): boolean {
+  return /^original\.[a-z0-9]{1,5}$/.test(fileName);
+}
+
+/** Timestamps before this (1 Jan 2000) can't be the real recording date of a memo. */
+const EARLIEST_PLAUSIBLE_RECORDING_MS = Date.UTC(2000, 0, 1);
+
+/**
+ * Turns a file date reported by the system into a trustworthy epoch-ms timestamp.
+ * - Some Android providers report SECONDS, not milliseconds: anything that only makes
+ *   sense as seconds (≥ 2000 as seconds, < 2000 as ms) is multiplied by 1000.
+ * - Missing, zero, or implausible (before 2000) dates fall back to `nowMs`.
+ * - Future dates (wrong phone clock) are clamped to `nowMs`.
+ */
+export function normalizeFileTimestamp(rawTimestamp: number | null | undefined, nowMs: number): number {
+  if (typeof rawTimestamp !== 'number' || !Number.isFinite(rawTimestamp) || rawTimestamp <= 0) return nowMs;
+  let timestampMs = rawTimestamp;
+  if (timestampMs < EARLIEST_PLAUSIBLE_RECORDING_MS && timestampMs * 1000 >= EARLIEST_PLAUSIBLE_RECORDING_MS) {
+    timestampMs *= 1000;
+  }
+  if (timestampMs < EARLIEST_PLAUSIBLE_RECORDING_MS) return nowMs;
+  return Math.min(timestampMs, nowMs);
+}

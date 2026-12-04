@@ -91,7 +91,7 @@ function FragmentEditor({ fragment }: { fragment: Fragment }) {
         />
 
         {fragment.audioPath && (
-          <AudioPlayerBar audioPath={fragment.audioPath} onFirstPlay={() => void touchFragmentAsync(database, fragment.id)} />
+          <AudioPlayerBar audioPath={fragment.audioPath} knownDurationMs={fragment.durationMs} onFirstPlay={() => void touchFragmentAsync(database, fragment.id)} />
         )}
 
         <TextInput

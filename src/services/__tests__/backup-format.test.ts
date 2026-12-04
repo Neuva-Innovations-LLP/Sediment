@@ -68,6 +68,20 @@ describe('backup format', () => {
     expect(createLyricMarkdown(fragmentToRow(audioFragment))).toBeNull();
   });
 
+  it('keeps the real audio extension of imported files through a round trip', () => {
+    const importedFragment = makeFragment({ id: 'MP3ONE', audioPath: 'fragments/MP3ONE/original.mp3' });
+    const zipBytes = packBackup({
+      fragmentRows: [fragmentToRow(importedFragment)],
+      impressionRows: [],
+      audioBytesByFragmentId: new Map([['MP3ONE', new Uint8Array([7, 7])]]),
+      appVersion: '0.1.0',
+      exportedAt: 1,
+    });
+    const contents = unpackBackup(zipBytes);
+    expect(contents.audioFileNameByFragmentId?.get('MP3ONE')).toBe('original.mp3');
+    expect(Array.from(contents.audioBytesByFragmentId.get('MP3ONE')!)).toEqual([7, 7]);
+  });
+
   it('names files by local date and time', () => {
     expect(createBackupFileName(new Date(2026, 11, 4, 9, 5).getTime())).toBe('sediment-backup-2026-12-04-0905.zip');
   });

@@ -19,6 +19,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { getOriginalAudioFileName } from '@/core/audio-files';
 import { getAllFragmentsAsync, getFragmentAsync, insertFragmentAsync } from '@/data/fragment-repository';
 import { getAllImpressionsAsync, insertImpressionAsync } from '@/data/impression-repository';
 import { fragmentToRow, impressionToRow, rowToFragment, rowToImpression } from '@/data/row-mappers';
@@ -118,7 +119,8 @@ export async function restoreBackupAsync(database: SQLiteDatabase): Promise<Rest
       const restoredFragment = rowToFragment(fragmentRow);
       const audioBytes = backupContents.audioBytesByFragmentId.get(fragmentRow.id);
       // Re-derive the path on this phone; never trust a path from a file.
-      restoredFragment.audioPath = audioBytes ? writeAudioBytes(audioBytes, fragmentRow.id) : null;
+      const audioFileName = backupContents.audioFileNameByFragmentId?.get(fragmentRow.id) ?? getOriginalAudioFileName();
+      restoredFragment.audioPath = audioBytes ? writeAudioBytes(audioBytes, fragmentRow.id, audioFileName) : null;
       await insertFragmentAsync(database, restoredFragment);
       addedCount += 1;
     }

@@ -79,7 +79,6 @@ export const DEFAULT_TIDE_MINUTE = 0;
 /** Version of the backup ZIP format. Bump when manifest/db.json shape changes. */
 export const BACKUP_FORMAT_VERSION = 1;
 
-/** File name used for a fragment's main audio inside its folder. */
-export const ORIGINAL_AUDIO_FILE_NAME = 'original.m4a';
+/* A fragment's audio file is "original.<ext>": see core/audio-files.ts. */
 /** File name used for a fragment's text inside backups. */
 export const LYRIC_FILE_NAME = 'lyric.md';

@@ -26,7 +26,7 @@ import {
   exportBackupAsync,
   restoreBackupAsync,
 } from '@/services/backup-service';
-import { importAudioFilesAsync } from '@/services/import-service';
+import { importAudioFilesAsync, type ImportResult } from '@/services/import-service';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
@@ -176,8 +176,8 @@ export default function SettingsScreen() {
           isDisabled={busyAction !== null}
           onPress={() =>
             runActionAsync('import', async () => {
-              const importedCount = await importAudioFilesAsync(database);
-              if (importedCount > 0) Alert.alert('Imported', `${importedCount} recordings sank into the depths.`);
+              const importResult = await importAudioFilesAsync(database);
+              if (importResult) Alert.alert('Import finished', describeImportResult(importResult));
             })
           }
         />
@@ -216,6 +216,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </View>
   );
+}
+
+/** Plain-language summary of an import, naming any files that failed and why. */
+function describeImportResult(importResult: ImportResult): string {
+  const lines = [
+    importResult.importedCount === 1
+      ? '1 recording sank into the depths.'
+      : `${importResult.importedCount} recordings sank into the depths.`,
+  ];
+  if (importResult.failedFiles.length > 0) {
+    lines.push('', 'Not imported:');
+    for (const failedFile of importResult.failedFiles) lines.push(`• ${failedFile.fileName}: ${failedFile.reason}`);
+  }
+  return lines.join('\n');
 }
 
 /** 19:00 → "7:00 pm". */

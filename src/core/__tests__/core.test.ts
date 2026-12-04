@@ -8,6 +8,7 @@ import {
   createAutoTitle,
   formatDuration,
   formatRelativeAge,
+  formatTimeUntil,
   getTimeOfDayName,
   getTitleFromFileName,
 } from '@/core/labels';
@@ -78,5 +79,16 @@ describe('getTitleFromFileName', () => {
   it('drops the extension and falls back when empty', () => {
     expect(getTitleFromFileName('Riff idea 3.m4a')).toBe('Riff idea 3');
     expect(getTitleFromFileName('.m4a')).toBe('Imported recording');
+  });
+});
+
+describe('formatTimeUntil', () => {
+  it('describes the wait until an idea comes back', () => {
+    const nowMs = 1000 * DAY_MS;
+    expect(formatTimeUntil(nowMs + HOUR_MS, nowMs)).toBe('within a day');
+    expect(formatTimeUntil(nowMs + 7 * DAY_MS, nowMs)).toBe('in 7 days');
+    expect(formatTimeUntil(nowMs + 21 * DAY_MS, nowMs)).toBe('in 3 weeks');
+    expect(formatTimeUntil(nowMs + 60 * DAY_MS, nowMs)).toBe('in 2 months');
+    expect(formatTimeUntil(nowMs + 365 * DAY_MS, nowMs)).toBe('in 1 year');
   });
 });
