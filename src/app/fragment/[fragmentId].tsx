@@ -142,6 +142,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
             knownDurationMs={fragment.durationMs}
             onFirstPlay={() => void touchFragmentAsync(database, fragment.id)}
             hasPracticeControls
+            lockScreenTitle={titleText.trim() || fragment.title || 'Idea'}
           />
         )}
 

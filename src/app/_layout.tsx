@@ -3,12 +3,12 @@
  *
  * Root navigator. Responsibilities:
  * - opens the SQLite database and runs migrations before any screen renders
- * - sets the audio mode so playback works even with the silent switch on (iOS)
+ * - sets the app-wide audio mode (silent switch ignored, background playback on)
  * - applies the dark theme to every screen header
+ * - shows the welcome / agreement screen until the user accepts the Privacy Policy and Terms
  * - opens the resurface screen when the user taps the daily Tide notification
  */
 
-import { setAudioModeAsync } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -17,6 +17,8 @@ import { Suspense, useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { DATABASE_NAME, migrateDatabaseAsync } from '@/data/database';
+import { LegalConsentProvider, useLegalConsent } from '@/hooks/use-legal-consent';
+import { applyAudioModeAsync } from '@/services/audio-session';
 import { configureNotificationHandler, isTideNotification } from '@/services/tide-notifications';
 import { COLORS } from '@/ui/theme';
 
@@ -27,14 +29,31 @@ export default function RootLayout() {
   useTideNotificationRouting();
 
   useEffect(() => {
-    // Playback-only mode by default; the capture screen turns recording on while it's open.
-    void setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+    // App-wide audio mode (background playback on). The capture screen turns recording on while it's open.
+    void applyAudioModeAsync();
   }, []);
 
   return (
     <Suspense fallback={<LoadingScreen />}>
       <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabaseAsync} useSuspense>
         <StatusBar style="light" />
+        <LegalConsentProvider>
+          <AppNavigator />
+        </LegalConsentProvider>
+      </SQLiteProvider>
+    </Suspense>
+  );
+}
+
+/**
+ * The screen stack. Until the user has agreed to the Privacy Policy and Terms,
+ * only the welcome screen and the legal documents can be opened.
+ */
+function AppNavigator() {
+  const { hasAccepted } = useLegalConsent();
+  if (hasAccepted === null) return <LoadingScreen />;
+
+  return (
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: COLORS.background },
@@ -45,19 +64,23 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: COLORS.background },
           }}
         >
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="capture" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="resurface" options={{ title: '' }} />
-          <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
-          <Stack.Screen name="listen" options={{ title: 'Listen' }} />
-          <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
-          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-          <Stack.Screen name="about" options={{ title: 'About' }} />
+          <Stack.Protected guard={hasAccepted}>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="capture" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="resurface" options={{ title: '' }} />
+            <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
+            <Stack.Screen name="listen" options={{ title: 'Listen' }} />
+            <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
+            <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+            <Stack.Screen name="about" options={{ title: 'About' }} />
+            <Stack.Screen name="licenses" options={{ title: 'Open-source licences' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!hasAccepted}>
+            <Stack.Screen name="welcome" options={{ headerShown: false }} />
+          </Stack.Protected>
+          {/* Readable before agreeing, so people know what they agree to. */}
           <Stack.Screen name="legal/[documentId]" options={{ title: '' }} />
-          <Stack.Screen name="licenses" options={{ title: 'Open-source licences' }} />
         </Stack>
-      </SQLiteProvider>
-    </Suspense>
   );
 }
 

@@ -165,6 +165,7 @@ export default function ResurfaceScreen() {
               audioPath={fragment.audioPath}
               knownDurationMs={fragment.durationMs}
               onFirstPlay={() => void touchFragmentAsync(database, fragment.id)}
+              lockScreenTitle={fragment.title ?? 'Idea'}
             />
           )}
           {fragment.body && <Text style={styles.body}>{fragment.body}</Text>}

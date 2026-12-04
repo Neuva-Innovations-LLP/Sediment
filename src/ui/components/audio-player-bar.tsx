@@ -12,6 +12,9 @@
  *
  * The bar can also be scrubbed: tap anywhere on the track to jump there.
  *
+ * On first play it takes over the lock-screen / notification controls, which
+ * is also what keeps it playing when the app goes to the background.
+ *
  * It never fails silently: if the file is missing, or the player reports a
  * decode error, it shows a short message instead of a dead play button.
  */
@@ -21,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
+import { claimLockScreen, releaseLockScreen } from '@/services/audio-session';
 import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
 import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
@@ -36,6 +40,8 @@ interface AudioPlayerBarProps {
   onFirstPlay?: () => void;
   /** Shows the speed and loop row. Off on resurface cards, where the decision matters more. */
   hasPracticeControls?: boolean;
+  /** Title shown on the lock screen while this recording plays. */
+  lockScreenTitle?: string;
 }
 
 /** Compact audio player for a fragment. */
@@ -49,13 +55,16 @@ export function AudioPlayerBar(props: AudioPlayerBarProps) {
 }
 
 /** The actual player; only mounted when the file exists. */
-function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeControls = false }: AudioPlayerBarProps) {
+function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeControls = false, lockScreenTitle }: AudioPlayerBarProps) {
   const player = useAudioPlayer({ uri: getAudioFileUri(audioPath) });
   const playerStatus = useAudioPlayerStatus(player);
   const [hasPlayed, setHasPlayed] = useState(false);
   const [rateIndex, setRateIndex] = useState(0);
   const [isLooping, setIsLooping] = useState(false);
   const [trackWidth, setTrackWidth] = useState(0);
+
+  // Give the lock screen back when this player goes away.
+  useEffect(() => () => releaseLockScreen(player), [player]);
 
   // Surface decode errors in the dev terminal too, so bug reports have the real reason.
   useEffect(() => {
@@ -82,6 +91,8 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
       setHasPlayed(true);
       onFirstPlay?.();
     }
+    // Every play re-claims the controls, in case another player took them meanwhile.
+    claimLockScreen(player, { title: lockScreenTitle ?? 'Recording', artist: 'Sediment' });
     player.play();
   };
 

@@ -21,6 +21,10 @@ export interface AppSettings {
   backupFolderUri: string | null;
   /** Epoch ms of the last successful backup (null = never). */
   lastBackupAt: number | null;
+  /** Effective date of the legal documents the user agreed to (null = not yet). A newer date asks again. */
+  acceptedLegalVersion: string | null;
+  /** Epoch ms when they agreed. Kept on the phone only, as the user's own record. */
+  acceptedLegalAt: number | null;
 }
 
 /** Values used when a setting has never been saved. */
@@ -30,6 +34,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   isTideEnabled: true,
   backupFolderUri: null,
   lastBackupAt: null,
+  acceptedLegalVersion: null,
+  acceptedLegalAt: null,
 };
 
 /** Database key for each setting (snake_case, per conventions). */
@@ -39,6 +45,8 @@ const SETTING_KEYS: Record<keyof AppSettings, string> = {
   isTideEnabled: 'is_tide_enabled',
   backupFolderUri: 'backup_folder_uri',
   lastBackupAt: 'last_backup_at',
+  acceptedLegalVersion: 'accepted_legal_version',
+  acceptedLegalAt: 'accepted_legal_at',
 };
 
 /** Loads all settings, filling gaps with defaults. Unreadable values fall back to the default too. */

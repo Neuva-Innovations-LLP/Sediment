@@ -92,7 +92,12 @@ export function RecordingsSection({ fragment, takes, nowMs, onChangedAsync, onBe
                 </Pressable>
                 {isExpanded && (
                   <View style={styles.takeBody}>
-                    <AudioPlayerBar audioPath={take.audioPath} knownDurationMs={take.durationMs} hasPracticeControls />
+                    <AudioPlayerBar
+                      audioPath={take.audioPath}
+                      knownDurationMs={take.durationMs}
+                      hasPracticeControls
+                      lockScreenTitle={`${fragment.title ?? 'Idea'} · ${takeName}`}
+                    />
                     <Pressable accessibilityRole="button" onPress={() => confirmRemove(take, takeName)} hitSlop={8}>
                       <Text style={styles.removeLabel}>Delete this recording</Text>
                     </Pressable>

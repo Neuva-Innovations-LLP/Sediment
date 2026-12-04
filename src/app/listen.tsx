@@ -15,12 +15,12 @@
  * JavaScript swaps tracks into: the playlist advances natively, so the queue
  * continues even while JavaScript is paused in the background.
  *
- * Background audio is switched on only while this screen is open; leaving it
- * stops playback and puts the app back into foreground-only, mix-with-others
- * audio. Needs a development or store build: Expo Go doesn't support it fully.
+ * The app-wide audio mode (services/audio-session.ts) keeps playback going in
+ * the background. Leaving this screen stops the queue. Needs a development or
+ * store build: Expo Go doesn't support background audio fully.
  */
 
-import { setAudioModeAsync, useAudioPlaylist, useAudioPlaylistStatus, type AudioMetadata, type AudioPlaylist } from 'expo-audio';
+import { useAudioPlaylist, useAudioPlaylistStatus, type AudioMetadata, type AudioPlaylist } from 'expo-audio';
 import { router } from 'expo-router';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -33,6 +33,7 @@ import { getAllTakesAsync } from '@/data/take-repository';
 import { buildListenQueue, type ListenSource, type ListenTrack } from '@/engines/listen-queue';
 import { getSinkLayer } from '@/engines/sink-engine';
 import { useNowMs } from '@/hooks/use-now';
+import { claimLockScreen, releaseLockScreen, updateLockScreen } from '@/services/audio-session';
 import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
 import { AppButton } from '@/ui/components/app-button';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme';
@@ -85,27 +86,8 @@ export default function ListenScreen() {
   const currentTrack = queue?.[trackIndex] ?? null;
   const sourceLabel = LISTEN_SOURCES.find((tab) => tab.source === source)?.label ?? 'Listen';
 
-  // Background audio only while this screen is open.
-  useEffect(() => {
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      allowsRecording: false,
-      shouldPlayInBackground: true,
-      // Lock-screen controls need exclusive audio focus.
-      interruptionMode: 'doNotMix',
-    });
-    return () => {
-      void setAudioModeAsync({
-        playsInSilentMode: true,
-        allowsRecording: false,
-        shouldPlayInBackground: false,
-        interruptionMode: 'mixWithOthers',
-      });
-    };
-  }, []);
-
   // Clear the lock screen when leaving (the hook then releases the playlist itself).
-  useEffect(() => () => clearLockScreen(playlist), [playlist]);
+  useEffect(() => () => releaseLockScreen(playlist), [playlist]);
 
   // (Re)build the queue whenever the source changes.
   useEffect(() => {
@@ -145,7 +127,7 @@ export default function ListenScreen() {
     }
     if (!hasClaimedLockScreen) {
       // The first play hands the lock screen and notification controls to this playlist.
-      claimLockScreen(playlist, getLockScreenMetadata(currentTrack, sourceLabel));
+      claimLockScreen(playlist, getLockScreenMetadata(currentTrack, sourceLabel), true);
       setHasClaimedLockScreen(true);
     }
     if (isAtEndOfQueue) {
@@ -307,41 +289,6 @@ function loadQueueIntoPlaylist(playlist: AudioPlaylist, queue: readonly ListenTr
   playlist.clear();
   for (const track of queue) playlist.add({ uri: getAudioFileUri(track.audioPath) });
   if (queue.length > 0) playlist.skipTo(0);
-}
-
-/**
- * Lock-screen helpers. Wrapped because Expo Go lacks parts of the native media
- * session; there the screen still plays, just without lock-screen controls.
- */
-function claimLockScreen(playlist: AudioPlaylist, metadata: AudioMetadata): void {
-  try {
-    playlist.setActiveForLockScreen(true, metadata, {
-      showNextTrack: true,
-      showPreviousTrack: true,
-      showSeekForward: false,
-      showSeekBackward: false,
-    });
-  } catch (caughtError) {
-    console.warn('[listen] lock-screen controls unavailable:', caughtError);
-  }
-}
-
-/** Updates the lock-screen title. See claimLockScreen. */
-function updateLockScreen(playlist: AudioPlaylist, metadata: AudioMetadata): void {
-  try {
-    playlist.updateLockScreenMetadata(metadata);
-  } catch (caughtError) {
-    console.warn('[listen] lock-screen update failed:', caughtError);
-  }
-}
-
-/** Removes this playlist from the lock screen. See claimLockScreen. */
-function clearLockScreen(playlist: AudioPlaylist): void {
-  try {
-    playlist.clearLockScreenControls();
-  } catch {
-    // Already gone, or not supported (Expo Go).
-  }
 }
 
 /** Play triangle. */

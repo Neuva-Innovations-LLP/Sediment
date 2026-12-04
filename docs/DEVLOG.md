@@ -356,3 +356,25 @@
 - First run of `eas build` will link the project to an Expo account (adds `extra.eas.projectId` to app.json); commit that change.
 
 ---
+
+## 2026-12-04 · Entry 013 · Fix: background playback paused on Home; first-launch agreement screen
+
+**Background playback bug (reported on the development build)**
+- Symptom: audio paused as soon as the app went to the Home screen.
+- Cause: expo-audio's audio mode is a single global setting, and each `setAudioModeAsync` call replaces all of it. Android pauses every player when the app is backgrounded if `shouldPlayInBackground` is false; see `OnActivityEntersBackground` in expo-audio's `AudioModule.kt`. Only the Listen screen turned it on, and only while it was mounted. The root layout and the capture screen set the mode without the flag, which turns it off. So any playback outside Listen, and Listen after another screen had reset the mode, paused on Home.
+- Fix: new `src/services/audio-session.ts` is the only place that sets the audio mode. The mode is always background playback with `doNotMix`; only `allowsRecording` changes while capturing. Root layout, capture and Listen all call `applyAudioModeAsync`.
+- Every player now claims the lock-screen / notification controls when it starts playing: the idea player, take players, resurface cards and Listen. Android needs that to keep a background player alive past about 3 minutes. Each player gives the controls back when it unmounts. Lock-screen titles are passed in (idea title, take name).
+- Needs re-testing on the development build: reload the JS with `r` in Metro; no new native build is needed.
+
+**First-launch agreement**
+- New `src/app/welcome.tsx`. It explains the app in two sentences and gives four plain privacy points that match the code. It links the full Privacy Policy and Terms, then asks for a checkbox ("I have read and agree…") and **Agree and continue**.
+- `src/hooks/use-legal-consent.tsx` loads and stores agreement. The root layout now uses `Stack.Protected`: every app screen sits behind `hasAccepted`, the welcome screen behind `!hasAccepted`, and the legal documents stay open to both, so people can read before agreeing.
+- Agreement is stored per document version: new settings `acceptedLegalVersion` (= `LEGAL_EFFECTIVE_DATE`) and `acceptedLegalAt`. Changing the documents and bumping the date asks everyone again. Nothing leaves the phone.
+
+**Other**
+- `app.json` now carries the EAS project id and the expo-audio permissions that `eas build` wrote during the first development build.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 97 tests passing.
+
+---

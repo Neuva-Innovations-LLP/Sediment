@@ -13,7 +13,6 @@
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   useAudioRecorder,
   useAudioRecorderState,
   type RecordingOptions,
@@ -25,6 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
+import { applyAudioModeAsync } from '@/services/audio-session';
 import { discardTemporaryRecording } from '@/services/audio-storage';
 import { getSettingsAsync } from '@/data/settings-repository';
 import { createAudioFragmentAsync, createTextFragmentAsync, getFragmentAsync } from '@/services/fragment-service';
@@ -80,7 +80,7 @@ function AudioCapture({ attachToFragmentId }: { attachToFragmentId: string | nul
           if (!isCancelled) setCapturePhase('permission_denied');
           return;
         }
-        await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+        await applyAudioModeAsync(true);
         await recorder.prepareToRecordAsync();
         if (isCancelled) return;
         recorder.record();
@@ -95,7 +95,7 @@ function AudioCapture({ attachToFragmentId }: { attachToFragmentId: string | nul
       isCancelled = true;
       // Leaving the screen any other way (swipe down, back) discards an unsaved take.
       if (!isSettledRef.current && recordedUriRef.current) discardTemporaryRecording(recordedUriRef.current);
-      void setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      void applyAudioModeAsync();
     };
     // The recorder instance is stable for the life of this screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,7 +106,7 @@ function AudioCapture({ attachToFragmentId }: { attachToFragmentId: string | nul
     await recorder.stop();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // Switch back to playback mode so the preview plays through the speaker, not the earpiece.
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+    await applyAudioModeAsync();
     setRecordedDurationMs(durationMs);
     setRecordedUri(recorder.uri);
     recordedUriRef.current = recorder.uri;
