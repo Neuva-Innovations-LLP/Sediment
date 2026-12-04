@@ -1,0 +1,52 @@
+# Sediment — Development Log
+
+> **Append-only.** Every piece of work gets a new dated entry at the bottom.
+> Never delete or rewrite earlier entries. If something earlier was wrong, add a new entry that says so and links back.
+
+---
+
+## 2026-12-04 · Entry 001 · Planning (before code)
+
+**What was done**
+- Wrote the product plan and the on-device recommendation ("Taste Engine") spec, starting from an r/AppIdeas post about an offline "idea vault" for musicians.
+  - `docs/planning/PRODUCT_PLAN.md`
+  - `docs/planning/RECOMMENDATION_ENGINE.md`
+- Chose the stack: Expo (React Native, TypeScript), SQLite on device, no network.
+- Chose monetization: Free + Pro subscription with a "never hold data hostage" rule (plan §9).
+
+**Decisions**
+- Product name changed from the working name "Undertow" to **Sediment**. The planning docs still say "Undertow"; they are kept as written for history.
+
+---
+
+## 2026-12-04 · Entry 002 · Iteration 1: Project skeleton
+
+**What was done**
+- Created the app with `create-expo-app` (blank TypeScript template), **Expo SDK 58**, React Native 0.88, React 19.3, TypeScript 6.
+- Moved the scaffold to the repo root and moved planning docs into `docs/planning/`.
+- Installed SDK-matched modules with `npx expo install`: expo-router, expo-audio, expo-sqlite, expo-file-system, expo-notifications, expo-haptics, expo-sharing, expo-document-picker, safe-area-context, screens, linking, constants, status-bar, react-dom (needed only to satisfy a peer dependency of expo-router's web parts).
+- Installed `fflate` (pure-JS ZIP) for backups. It runs in Expo Go, so no custom native module is needed yet.
+- Installed test tooling: jest 30 + jest-expo preset. Moved them to devDependencies.
+- `package.json`: renamed to `sediment` 0.1.0, entry point `expo-router/entry`, scripts `test`, `typecheck`, `lint`, jest `@/` path mapping.
+- `app.json`: name/slug/scheme `sediment`, dark UI, bundle id / package `com.neuvainnovations.sediment`, microphone permission text, plugins (router, audio, sqlite, notifications, sharing, status bar, our no-internet plugin), typed routes.
+- `tsconfig.json`: strict mode + `@/*` → `src/*` path alias.
+- Removed template files `App.tsx`, `index.ts` (replaced by Expo Router) and the template `LICENSE` (it carried Expo's copyright, which doesn't apply to this product; licence still to be decided by Neuva).
+- Added `plugins/with-no-internet.js`: config plugin that strips `INTERNET` and `ACCESS_NETWORK_STATE` from the Android manifest when `SEDIMENT_RELEASE=1`. Dev builds keep the network so Metro works.
+- Added folder structure following the layer rules:
+  `src/app` (routes), `src/ui`, `src/hooks`, `src/services`, `src/data`, `src/engines`, `src/core`.
+- Added `src/ui/theme.ts` (deep-water palette + sand accent, spacing, radii, font sizes).
+- Added navigation skeleton (`src/app/_layout.tsx`) with stub screens: Sink (home), Capture (modal), Resurface, Workbench, Fragment detail, Settings. Each uses `PlaceholderScreen` for now.
+- Added `docs/CONVENTIONS.md` (naming, units, layers, comments, privacy rule), this DEVLOG, `docs/ARCHITECTURE.md`, `CLAUDE.md` (project rules for AI assistants; it imports the Expo-generated `AGENTS.md`).
+
+**Decisions**
+- **No Drizzle ORM for now.** The plan suggested Drizzle; for the MVP, plain `expo-sqlite` with a tiny migration runner and hand-written repositories is simpler, has no Babel plugin, and keeps every query visible and commented. Revisit if the schema grows a lot.
+- **No Zustand for now.** The database is the source of truth; screens reload from it when they gain focus.
+- **Built-in React Native `Animated`** instead of Reanimated/Skia for the first Sink visuals. Fewer native deps; Skia can come with the polished water column.
+
+**Checks**
+- `npx tsc --noEmit` passes.
+
+**Next**
+- Iteration 2: core module (types, constants, ids, labels, random) + pure engines (sink layers, resurfacing) with unit tests.
+
+---

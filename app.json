@@ -1,25 +1,56 @@
 {
   "expo": {
-    "name": "_scaffold",
-    "slug": "_scaffold",
-    "version": "1.0.0",
+    "name": "Sediment",
+    "slug": "sediment",
+    "scheme": "sediment",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.neuvainnovations.sediment",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Sediment records your hummed ideas and voice memos. Audio never leaves your device."
+      }
     },
     "android": {
+      "package": "com.neuvainnovations.sediment",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#07131A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Sediment records your hummed ideas and voice memos. Audio never leaves your device."
+        }
+      ],
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "color": "#E8C48A"
+        }
+      ],
+      "expo-sharing",
+      "expo-status-bar",
+      "./plugins/with-no-internet"
+    ],
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }

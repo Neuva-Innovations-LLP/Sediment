@@ -1,0 +1,6 @@
+# Keep line endings consistent across Windows/macOS/Linux contributors.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.m4a binary
+*.zip binary
