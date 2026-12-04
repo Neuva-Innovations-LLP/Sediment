@@ -50,3 +50,36 @@
 - Iteration 2: core module (types, constants, ids, labels, random) + pure engines (sink layers, resurfacing) with unit tests.
 
 ---
+
+## 2026-12-04 · Entry 003 · Iteration 2: Core module + pure engines
+
+**What was done**
+- `src/core/`
+  - `constants.ts`: every tunable product number (Sink layer ages, interval ladder 3wk → 2mo → 6mo → 1yr → 2yr, onboarding delay 3 days, ignored-card retry 7 days, release retention 30 days, workbench capacity 5, accidental-tap threshold 2s, default Tide time 19:00, backup format version).
+  - `types.ts`: `Fragment`, `Impression`, `FragmentKind`, `FragmentState`, `SinkLayer`, `ResurfaceMode`, `ResurfaceDecision`, `NewFragmentInput`, `SinkLayerCounts`.
+  - `ids.ts`: ULID-style ids (time-sortable, Crockford base32).
+  - `random.ts`: `RandomSource` type + seeded Mulberry32 generator for repeatable tests.
+  - `labels.ts`: auto titles ("Evening hum · Tue"), relative ages, m:ss durations, capture moment text.
+- `src/engines/sink-engine.ts`: layer for an age, layer counts (sinking only), visible Surface list.
+- `src/engines/resurface-engine.ts`:
+  - Tide eligibility (due, or the onboarding exception before the first resurfacing).
+  - Dive pool with a fallback (not shown in 7 days, older than 3 days).
+  - Fixed-weight score: ×2 unseen, ×log(1+age/30d), ×1.2 audio, ×0.3 under 2 s; floor 0.05.
+  - Weighted random pick that returns **score + propensity** (logged for the future Taste Engine).
+  - Patches for: card shown (retry in 7 days), rescue/combine (refused when workbench full), let sink (next ladder step), release (soft delete), return-to-sink, restore, release expiry.
+- `src/test-utils/fragment-factory.ts`: `makeFragment()` for tests.
+- Tests: `core.test.ts`, `sink-engine.test.ts`, `resurface-engine.test.ts`, and `src/__tests__/no-network.test.ts` (privacy guard scanning `src/` for fetch/XHR/WebSocket/upload/download APIs).
+- Tooling fix: TypeScript 6 no longer picks up global type packages automatically, so `tsconfig.json` now lists `"types": ["jest", "node"]`; added `@types/node` (dev).
+
+**Decisions**
+- 'combine' behaves like 'rescue' until the linking UI exists (`TODO(iteration-6)` in the engine).
+- Showing a card immediately sets next_surface_at = now + 7 days; a decision then overwrites it. So leaving the screen without deciding is safe and has no penalty.
+
+**Checks**
+- `npx tsc --noEmit` passes.
+- `npx jest`: 4 suites, 45 tests passing.
+
+**Next**
+- Iteration 3: data layer: SQLite migrations, fragment / impression / settings repositories.
+
+---
