@@ -35,7 +35,7 @@ export function FragmentRow({ fragment, nowMs, onPress }: FragmentRowProps) {
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <CoverArt seed={fragment.id} size={48} />
+      <CoverArt seed={fragment.id} musicalKey={fragment.musicalKey} tempoBpm={fragment.tempoBpm} size={48} />
       <View style={styles.textColumn}>
         <Text style={styles.title} numberOfLines={1}>
           {fragment.title ?? 'Untitled'}

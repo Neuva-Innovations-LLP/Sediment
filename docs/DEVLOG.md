@@ -522,3 +522,73 @@
   - A–B loop accuracy
   - metronome steadiness over several minutes
 - Decide on effects (reverb, EQ, true pitch shift) via a native audio engine.
+
+## 2026-12-04 · Entry 018 · Player fixes, file tags, key-coloured covers, themes, fades
+
+Asked for: fix the glitching position bar; show more about a recording from its metadata (artist and so on); find key and tempo faster; colour themes with a custom colour; smoother audio changes; covers that follow the audio and the brand; lyrics that follow the audio. Evaluate what's possible.
+
+**Position bar glitch**
+- Causes: the thumb jumped back to the old position for a moment after a seek, status came only every 500 ms, and the old track's time showed briefly after a track change.
+- Fixes:
+  - `usePlaybackProgress()` in `use-music-player.tsx` gives one clamped time and duration to every screen (it falls back to the stored duration while the native one is 0).
+  - Status updates every 250 ms.
+  - `ProgressBar` holds the seek target until the player arrives (within 1.5 s) or for at most 2 s.
+  - Now Playing keys the bar by track, so a held seek never carries over.
+
+**File tags** (`src/engines/audio-tags.ts`, tested on hand-built files)
+- Pure parser for ID3v2.2/2.3/2.4 with an ID3v1 fallback, MP4/M4A `ilst` atoms (including freeform `initialkey`), FLAC and Ogg Vorbis comments and pictures, and WAV `LIST/INFO` and `id3 ` chunks. It also reads sample rate, bit depth and channels where the format states them.
+- It reads through a `ByteReader`. In the app that is an expo-file-system `FileHandle`, so only the tag bytes are read. An M4A's `moov` at the end of the file is reached by skipping atoms.
+- Text decoders (Latin-1, UTF-8, UTF-16) and base64 are hand-written, to avoid depending on TextDecoder support in Hermes.
+- `parseTaggedKey` (in `core/musical-details.ts`) reads "Am", "F#", "Bbmin" and Camelot codes ("8A") into the stored form.
+- `services/audio-metadata.ts` keeps results in memory for the session and writes embedded artwork once to `cache/artwork/`. Nothing goes in the database: files never change after they are attached, so there is no schema change.
+- Where tags are used:
+  - The idea page has a **From the file** section (artist, album artist, album, year, genre, composer, comment, format line). If the tags state a key or tempo the idea doesn't have, a button offers to use them.
+  - Import uses the tag title, key and tempo; attaching a main recording fills a missing key and tempo.
+  - Now Playing and the mini-player show the file's artist and its artwork.
+
+**Covers** (`src/core/cover-art.ts`, tested; drawn with react-native-svg)
+- Waved strata on a 100 × 100 canvas:
+  - Colours come from the key: keys go round the circle of fifths in 30° hue steps, with C at the brand's warm clay. A minor key shares its relative major's hue and sits darker.
+  - Tempo sets the layers: 3 to 6 of them, rippling more as the songs get faster.
+  - The id varies thickness and phase.
+  - One accent-coloured line through every cover is the brand mark.
+- Ideas without a key use muted earth hues. Playlists and stations keep the generated style. Embedded artwork replaces the generated cover where the screen reads tags (Now Playing, mini-player). Lists don't read tags for every row.
+- `MusicTrack` now carries `musicalKey`. `COVER_PALETTE` is removed.
+
+**Themes** (`src/core/themes.ts`, `src/core/colors.ts`, tested)
+- **Ember** (the existing dark theme, default), **Paper** (light) and **Black** (OLED).
+- Accent: six swatches plus the theme default, or any hex code. `onAccent` is near-black or white, whichever has more contrast. Tests check every swatch reaches at least 4.5:1, and body text on every theme 7:1.
+- Every stylesheet is created when its module loads. So `ui/theme.ts` reads the stored choice synchronously from expo-sqlite's key-value store (`services/theme-preference.ts`) and builds `COLORS` once.
+- Settings has an Appearance section with a live preview. **Apply** saves the choice and restarts the JS app (`reloadAppAsync`), after a confirmation, because playback stops.
+- Rejected: making every style reactive. That means touching every file, for a setting changed once.
+- The status bar follows the theme.
+- This is the one place `ui/` reads from a service, at import time; noted in the file.
+
+**Smoother changes** (`src/engines/volume-fade.ts`, tested)
+- Equal-power fades: play 220 ms in, pause 160 ms out, manual skip 120 ms out and 200 ms in, seek 70/140 ms, sleep timer 4 s out (started early, so it has finished at the chosen time).
+- A second tap during a pause fade fades back up. After a fade-out pause, the volume resets to 1, so lock-screen Play isn't silent.
+- Not done: a true crossfade between tracks. That needs two players overlapping. The native playlist moves to the next track on its own (which is what keeps playback going with the screen off), so automatic transitions stay back to back.
+
+**Evaluated, not built**
+- **Key and tempo from the audio itself.** Tags give them instantly when present (most DAW and DJ exports; rarely phone memos).
+  - Detecting them needs decoded samples. expo-audio doesn't expose PCM, and decoding M4A/MP3 in JS is too slow.
+  - Possible paths:
+    - (a) WAV-only detection in JS: onset autocorrelation for tempo, chroma with Krumhansl–Schmuckler profiles for key, on the first ~60 s.
+    - (b) A native decoder (`react-native-audio-api`) for every format. The same dependency would bring reverb, EQ and true pitch shift.
+- **Lyrics that follow the audio.** Automatic alignment needs a speech model, which is too big to ship offline. What fits:
+  - tap-along timing (play the song and tap as each line starts);
+  - importing `.lrc` files;
+  - in Now Playing, the current line highlighted and the lyrics scrolled with it.
+  - This needs a small schema addition (line times per idea).
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 169 tests passing · `npx expo export --platform android` bundles.
+- Not checked on a device. react-native-svg (added in 017) still needs a development build if one hasn't been made since.
+
+**Next**
+- On a device, check:
+  - seek and skip feel
+  - fades on Bluetooth (latency)
+  - tags from real files: a phone M4A, an MP3 with cover, a FLAC
+  - all three themes on every screen, especially Paper, the first light theme
+- Decide between lyric sync (tap-along and `.lrc`) and audio analysis (WAV-only now, or the native engine).

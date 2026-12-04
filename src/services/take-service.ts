@@ -28,6 +28,7 @@ import type { Fragment, FragmentKind, Take } from '@/core/types';
 import { updateFragmentAsync } from '@/data/fragment-repository';
 import { deleteTakeAsync, insertTakeAsync } from '@/data/take-repository';
 
+import { getAudioMetadataAsync } from './audio-metadata';
 import { probeAudioFileAsync } from './audio-probe';
 import { copyAudioIntoFragmentAsync, deleteAudioFile, getAudioFileUri, saveRecordingAsync } from './audio-storage';
 
@@ -96,11 +97,15 @@ export async function attachAudioFileAsync(database: SQLiteDatabase, fragment: F
       return { status: 'failed', reason: 'This phone can’t play that audio format.' };
     }
     if (isMainRecording) {
+      // A key or tempo in the file's tags fills the idea's own, if it has none yet.
+      const metadata = await getAudioMetadataAsync(audioPath);
       await updateFragmentAsync(database, fragment.id, {
         audioPath,
         durationMs: probeResult.durationMs,
         kind: getKindWithAudio(fragment),
         lastTouchedAt: nowMs,
+        musicalKey: fragment.musicalKey ?? metadata?.musicalKey ?? null,
+        tempoBpm: fragment.tempoBpm ?? metadata?.tempoBpm ?? null,
       });
     } else {
       await insertTakeAsync(database, {

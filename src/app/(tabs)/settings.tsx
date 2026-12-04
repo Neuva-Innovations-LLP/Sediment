@@ -1,7 +1,8 @@
 /**
  * app/(tabs)/settings.tsx
  *
- * Settings, in five sections:
+ * Settings, in six sections:
+ * 0. Appearance: colour theme and accent (applying restarts the app).
  * 1. Daily Tide: on/off and time (30-minute steps).
  * 2. Backup: back up now, choose a backup folder, restore from a backup ZIP.
  * 3. Import: bring in old voice memos (they keep their original dates).
@@ -16,6 +17,7 @@ import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatClockTime, formatRelativeAge } from '@/core/labels';
+import { isSameThemePreference, type ThemePreference } from '@/core/themes';
 import { getFragmentsByStateAsync } from '@/data/fragment-repository';
 import { getSettingsAsync, setSettingAsync, type AppSettings } from '@/data/settings-repository';
 import { useFocusData } from '@/hooks/use-focus-data';
@@ -28,11 +30,13 @@ import {
   restoreBackupAsync,
 } from '@/services/backup-service';
 import { importAudioFilesAsync, type ImportResult } from '@/services/import-service';
+import { applyThemePreferenceAsync } from '@/services/theme-preference';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
 import { LinkRow } from '@/ui/components/link-row';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, TYPE } from '@/ui/theme';
+import { ThemePicker } from '@/ui/components/theme-picker';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, THEME_PREFERENCE, TYPE } from '@/ui/theme';
 
 /** Step used by the Tide time − / + buttons. */
 const TIDE_TIME_STEP_MINUTES = 30;
@@ -42,6 +46,8 @@ export default function SettingsScreen() {
   const database = useSQLiteContext();
   const nowMs = useNowMs();
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [pendingTheme, setPendingTheme] = useState<ThemePreference>(THEME_PREFERENCE);
+  const hasThemeChange = !isSameThemePreference(pendingTheme, THEME_PREFERENCE);
 
   const loadSettingsAsync = useCallback(async () => {
     const [settings, releasedFragments] = await Promise.all([
@@ -94,6 +100,28 @@ export default function SettingsScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[TYPE.screenTitle, styles.screenTitle]}>Settings</Text>
+      {/* 0. Appearance */}
+      <Section title="Appearance">
+        <ThemePicker value={pendingTheme} onChange={setPendingTheme} />
+        {hasThemeChange && (
+          <View style={styles.buttonRow}>
+            <AppButton label="Cancel" variant="ghost" onPress={() => setPendingTheme(THEME_PREFERENCE)} style={styles.flexButton} />
+            <AppButton
+              label="Apply"
+              variant="primary"
+              style={styles.flexButton}
+              accessibilityHint="Restarts Sediment with the new colours"
+              onPress={() =>
+                Alert.alert('Apply colours?', 'Sediment restarts to use them. Anything playing stops.', [
+                  { text: 'Not now', style: 'cancel' },
+                  { text: 'Restart', onPress: () => void applyThemePreferenceAsync(pendingTheme) },
+                ])
+              }
+            />
+          </View>
+        )}
+      </Section>
+
       {/* 1. Daily Tide */}
       <Section title="Daily Tide">
         <View style={styles.settingRow}>

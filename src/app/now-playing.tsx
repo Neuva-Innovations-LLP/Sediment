@@ -1,7 +1,8 @@
 /**
  * app/now-playing.tsx
  *
- * The full player, opened from the mini-player: large cover, title, a
+ * The full player, opened from the mini-player: large cover (the file's own
+ * artwork if it has one), title and the file's artist, a
  * scrubbable position bar, shuffle / previous / play / next / repeat, then a
  * row of tools: speed (keeps pitch), sleep timer, lyrics and the queue.
  * "Practice" opens the song's page, where pitch, A–B loop and the metronome
@@ -15,7 +16,8 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
-import { useCurrentTrack, useMusicPlayer, type SleepTimer } from '@/hooks/use-music-player';
+import { useAudioMetadata } from '@/hooks/use-audio-metadata';
+import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type SleepTimer } from '@/hooks/use-music-player';
 import { CoverArt } from '@/ui/components/cover-art';
 import { OptionSheet, type SheetOption } from '@/ui/components/option-sheet';
 import { ProgressBar } from '@/ui/components/progress-bar';
@@ -35,6 +37,8 @@ export default function NowPlayingScreen() {
   const player = useMusicPlayer();
   const status = useAudioPlaylistStatus(player.playlist);
   const { track, index } = useCurrentTrack();
+  const progress = usePlaybackProgress();
+  const fileMetadata = useAudioMetadata(track?.audioPath);
   const { width: windowWidth } = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>('lyrics');
   const [openSheet, setOpenSheet] = useState<'speed' | 'timer' | null>(null);
@@ -51,7 +55,6 @@ export default function NowPlayingScreen() {
   }
 
   const coverSize = Math.min(windowWidth - SPACING.lg * 2, 420);
-  const durationSeconds = status.duration || (track.durationMs ?? 0) / 1000;
   const upNext = player.queue.slice(index + 1);
 
   const speedOptions: SheetOption[] = PLAYBACK_RATES.map((rate) => ({
@@ -94,17 +97,30 @@ export default function NowPlayingScreen() {
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.coverWrap}>
-          <CoverArt seed={track.fragmentId} size={coverSize} radius={RADIUS.lg} />
+          <CoverArt
+            seed={track.fragmentId}
+            musicalKey={track.musicalKey}
+            tempoBpm={track.tempoBpm}
+            artworkUri={fileMetadata?.artworkUri}
+            size={coverSize}
+            radius={RADIUS.lg}
+          />
         </View>
 
         <View style={styles.titleBlock}>
           <Text style={styles.title} numberOfLines={2}>
             {track.title}
           </Text>
+          {fileMetadata?.artist && (
+            <Text style={styles.artist} numberOfLines={1}>
+              {fileMetadata.artist}
+            </Text>
+          )}
           {track.subtitle && <Text style={styles.subtitle}>{track.subtitle}</Text>}
         </View>
 
-        <ProgressBar currentSeconds={status.currentTime} durationSeconds={durationSeconds} onSeek={player.seekTo} />
+        {/* Keyed by track so a seek held on the previous track never carries over. */}
+        <ProgressBar key={track.trackId} currentSeconds={progress.currentSeconds} durationSeconds={progress.durationSeconds} onSeek={player.seekTo} />
 
         <View style={styles.transport}>
           <TransportButton icon="shuffle" label="Shuffle" isActive={player.isShuffled} onPress={player.toggleShuffle} />
@@ -157,7 +173,7 @@ export default function NowPlayingScreen() {
                   onPress={() => player.skipToIndex(index + 1 + offset)}
                   style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}
                 >
-                  <CoverArt seed={queuedTrack.fragmentId} size={40} />
+                  <CoverArt seed={queuedTrack.fragmentId} musicalKey={queuedTrack.musicalKey} tempoBpm={queuedTrack.tempoBpm} size={40} />
                   <View style={styles.queueText}>
                     <Text style={styles.queueTitle} numberOfLines={1}>
                       {queuedTrack.title}
@@ -265,6 +281,7 @@ const styles = StyleSheet.create({
   coverWrap: { alignItems: 'center', marginTop: SPACING.sm },
   titleBlock: { gap: 4, marginTop: SPACING.md },
   title: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  artist: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, opacity: 0.85 },
   subtitle: { color: COLORS.textSecondary, fontSize: FONT_SIZE.bodyLarge, fontFamily: FONT_FAMILY.mono },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   transportButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

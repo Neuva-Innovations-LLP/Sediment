@@ -87,3 +87,44 @@ export function calculateTapTempoBpm(tapTimesMs: readonly number[]): number | nu
   if (meanIntervalMs <= 0) return null;
   return clampTempoBpm(60000 / meanIntervalMs);
 }
+
+/** Letter names (with sharps or flats as ASCII) mapped to the stored roots. */
+const TAGGED_ROOT_NAMES: Record<string, KeyRoot> = {
+  C: 'C', 'B#': 'C', 'C#': 'C♯', DB: 'C♯', D: 'D', 'D#': 'E♭', EB: 'E♭', E: 'E', FB: 'E',
+  F: 'F', 'E#': 'F', 'F#': 'F♯', GB: 'F♯', G: 'G', 'G#': 'A♭', AB: 'A♭', A: 'A', 'A#': 'B♭', BB: 'B♭', B: 'B', CB: 'B',
+};
+
+/** Camelot wheel numbers 1–12: the major key ("B") and minor key ("A") at each position. */
+const CAMELOT_MAJOR_ROOTS: readonly KeyRoot[] = ['B', 'F♯', 'C♯', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E'];
+const CAMELOT_MINOR_ROOTS: readonly KeyRoot[] = ['A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
+
+/**
+ * Reads a key written by other software (an ID3 TKEY frame, a Vorbis KEY
+ * comment, a DJ app) into the stored form, e.g. "Am" → "A minor",
+ * "F#" → "F♯ major", "Bbmin" → "B♭ minor", Camelot "8A" → "A minor".
+ * Returns null for anything it doesn't recognise (and for "o", meaning off-key).
+ */
+export function parseTaggedKey(taggedKey: string | null | undefined): string | null {
+  if (!taggedKey) return null;
+  const text = taggedKey.trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+
+  const camelotMatch = /^(1[0-2]|[1-9])\s*([AB])$/i.exec(text);
+  if (camelotMatch) {
+    const position = Number(camelotMatch[1]) - 1;
+    const isMinor = camelotMatch[2].toUpperCase() === 'A';
+    return formatMusicalKey(isMinor ? CAMELOT_MINOR_ROOTS[position] : CAMELOT_MAJOR_ROOTS[position], isMinor ? 'minor' : 'major');
+  }
+
+  const noteMatch = /^([A-Ga-g])\s*([#b]?)\s*(.*)$/.exec(text);
+  if (!noteMatch) return null;
+  const keyRoot = TAGGED_ROOT_NAMES[`${noteMatch[1].toUpperCase()}${noteMatch[2] === 'b' ? 'B' : noteMatch[2]}`];
+  if (!keyRoot) return null;
+  const qualityText = noteMatch[3].trim().toLowerCase();
+  if (qualityText === '' || qualityText === 'maj' || qualityText === 'major' || qualityText === 'dur') {
+    return formatMusicalKey(keyRoot, 'major');
+  }
+  if (qualityText === 'm' || qualityText === 'min' || qualityText === 'minor' || qualityText === 'moll') {
+    return formatMusicalKey(keyRoot, 'minor');
+  }
+  return null;
+}

@@ -22,6 +22,7 @@ import { createId } from '@/core/ids';
 import { getTitleFromFileName } from '@/core/labels';
 import { buildNewFragment, insertFragmentAsync } from '@/data/fragment-repository';
 
+import { getAudioMetadataAsync } from './audio-metadata';
 import { probeAudioFileAsync } from './audio-probe';
 import { copyAudioIntoFragmentAsync, deleteFragmentFiles, getAudioFileUri } from './audio-storage';
 
@@ -58,10 +59,12 @@ export async function importAudioFilesAsync(database: SQLiteDatabase): Promise<I
         continue;
       }
 
+      // Tags written by a DAW or another app give a better title, and key and tempo for free.
+      const metadata = await getAudioMetadataAsync(audioPath);
       const fragment = buildNewFragment(
         {
           kind: 'audio',
-          title: getTitleFromFileName(sourceFile.name),
+          title: metadata?.title ?? getTitleFromFileName(sourceFile.name),
           audioPath,
           durationMs: probeResult.durationMs,
           isImported: true,
@@ -71,6 +74,8 @@ export async function importAudioFilesAsync(database: SQLiteDatabase): Promise<I
       );
       // The idea was born when it was recorded, but the user only "touched" it today.
       fragment.lastTouchedAt = nowMs;
+      fragment.musicalKey = metadata?.musicalKey ?? null;
+      fragment.tempoBpm = metadata?.tempoBpm ?? null;
       await insertFragmentAsync(database, fragment);
       importResult.importedCount += 1;
     } catch (caughtError) {

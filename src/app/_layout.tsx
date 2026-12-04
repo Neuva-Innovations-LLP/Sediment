@@ -22,7 +22,7 @@ import { LegalConsentProvider, useLegalConsent } from '@/hooks/use-legal-consent
 import { MusicPlayerProvider } from '@/hooks/use-music-player';
 import { applyAudioModeAsync } from '@/services/audio-session';
 import { configureNotificationHandler, isTideNotification } from '@/services/tide-notifications';
-import { COLORS } from '@/ui/theme';
+import { COLORS, IS_LIGHT_THEME } from '@/ui/theme';
 
 // Must run before any notification arrives, so it lives at module scope.
 configureNotificationHandler();
@@ -38,7 +38,7 @@ export default function RootLayout() {
   return (
     <Suspense fallback={<LoadingScreen />}>
       <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabaseAsync} useSuspense>
-        <StatusBar style="light" />
+        <StatusBar style={IS_LIGHT_THEME ? 'dark' : 'light'} />
         <LegalConsentProvider>
           <MusicPlayerProvider>
             <AppNavigator />

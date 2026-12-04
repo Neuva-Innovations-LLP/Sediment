@@ -18,6 +18,9 @@ interface TrackRowProps {
   subtitle: string | null;
   durationMs: number | null;
   coverSeed: string;
+  /** Key and tempo of the song, for the generated cover. */
+  musicalKey?: string | null;
+  tempoBpm?: number | null;
   isCurrent?: boolean;
   isVideo?: boolean;
   onPress: () => void;
@@ -27,7 +30,7 @@ interface TrackRowProps {
 }
 
 /** A song, take or video in a list. */
-export function TrackRow({ title, subtitle, durationMs, coverSeed, isCurrent = false, isVideo = false, onPress, onLongPress, trailing }: TrackRowProps) {
+export function TrackRow({ title, subtitle, durationMs, coverSeed, musicalKey, tempoBpm, isCurrent = false, isVideo = false, onPress, onLongPress, trailing }: TrackRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -36,7 +39,7 @@ export function TrackRow({ title, subtitle, durationMs, coverSeed, isCurrent = f
       onLongPress={onLongPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <CoverArt seed={coverSeed} size={48} />
+      <CoverArt seed={coverSeed} musicalKey={musicalKey} tempoBpm={tempoBpm} size={48} />
       <View style={styles.text}>
         <Text style={[styles.title, isCurrent && styles.titleCurrent]} numberOfLines={1}>
           {title}

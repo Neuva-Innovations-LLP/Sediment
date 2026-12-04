@@ -10,7 +10,8 @@ import { useAudioPlaylistStatus } from 'expo-audio';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
+import { useAudioMetadata } from '@/hooks/use-audio-metadata';
+import { useCurrentTrack, useMusicPlayer, usePlaybackProgress } from '@/hooks/use-music-player';
 import { CoverArt } from '@/ui/components/cover-art';
 import { Icon } from '@/ui/icons';
 import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
@@ -20,9 +21,11 @@ export function MiniPlayer() {
   const player = useMusicPlayer();
   const status = useAudioPlaylistStatus(player.playlist);
   const { track } = useCurrentTrack();
+  const progress = usePlaybackProgress();
+  const fileMetadata = useAudioMetadata(track?.audioPath);
   if (!track) return null;
 
-  const progressRatio = status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
+  const progressRatio = progress.durationSeconds > 0 ? progress.currentSeconds / progress.durationSeconds : 0;
 
   return (
     <Pressable
@@ -31,13 +34,13 @@ export function MiniPlayer() {
       onPress={() => router.push('/now-playing')}
       style={({ pressed }) => [styles.bar, pressed && styles.pressed]}
     >
-      <CoverArt seed={track.fragmentId} size={40} />
+      <CoverArt seed={track.fragmentId} musicalKey={track.musicalKey} tempoBpm={track.tempoBpm} artworkUri={fileMetadata?.artworkUri} size={40} />
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
           {track.title}
         </Text>
         <Text style={styles.subtitle} numberOfLines={1}>
-          {track.subtitle ?? player.contextLabel ?? 'Sediment'}
+          {fileMetadata?.artist ?? track.subtitle ?? player.contextLabel ?? 'Sediment'}
         </Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause' : 'Play'} onPress={player.togglePlayPause} hitSlop={10} style={styles.control}>

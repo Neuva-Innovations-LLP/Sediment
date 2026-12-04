@@ -137,6 +137,8 @@ export default function PlaylistScreen() {
                 subtitle={entry.detail}
                 durationMs={entry.durationMs}
                 coverSeed={entry.fragmentId}
+                musicalKey={tracks.find((track) => track.fragmentId === entry.fragmentId)?.musicalKey}
+                tempoBpm={tracks.find((track) => track.fragmentId === entry.fragmentId)?.tempoBpm}
                 isVideo={entry.isVideo}
                 isCurrent={currentTrack?.trackId === entry.itemId}
                 onPress={() => (isEditing ? undefined : playEntry(entry))}

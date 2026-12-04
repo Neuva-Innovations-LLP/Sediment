@@ -26,6 +26,8 @@ export interface MusicTrack {
   audioPath: string;
   durationMs: number | null;
   tempoBpm: number | null;
+  /** Stored key ("A minor"), used to colour the generated cover. */
+  musicalKey: string | null;
   lyrics: string | null;
 }
 
@@ -55,6 +57,7 @@ export function fragmentToTrack(fragment: Fragment): MusicTrack | null {
     audioPath: fragment.audioPath,
     durationMs: fragment.durationMs,
     tempoBpm: fragment.tempoBpm,
+    musicalKey: fragment.musicalKey,
     lyrics: fragment.body,
   };
 }
@@ -69,6 +72,7 @@ export function listenTrackToMusicTrack(track: ListenTrack): MusicTrack {
     audioPath: track.audioPath,
     durationMs: track.durationMs,
     tempoBpm: track.fragment.tempoBpm,
+    musicalKey: track.fragment.musicalKey,
     lyrics: track.fragment.body,
   };
 }
@@ -87,6 +91,7 @@ export function playlistEntriesToTracks(entries: readonly PlaylistEntry[], fragm
       audioPath: entry.mediaPath,
       durationMs: entry.durationMs,
       tempoBpm: fragment.tempoBpm,
+      musicalKey: fragment.musicalKey,
       lyrics: fragment.body,
     });
   }

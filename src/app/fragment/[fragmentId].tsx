@@ -4,7 +4,8 @@
  * Detail view for one idea, laid out like a song sheet: title, main recording
  * (with speed and loop), key and tempo, lyrics, then any extra recordings
  * ("takes") with buttons to record or attach another, the song's stems (with
- * a mixer) and any videos. Share it, and move it:
+ * a mixer) and any videos. Tags stored in the recording file (artist, album,
+ * key, tempo…) are shown under "From the file". Share it, and move it:
  * - Workbench idea → "Sink it" or "Release"
  * - Sinking idea (only reachable while on the Surface) → "Release"
  * - Released idea → "Restore"
@@ -20,6 +21,7 @@ import { RELEASE_RETENTION_MS } from '@/core/constants';
 import { formatCaptureMoment, formatRelativeAge } from '@/core/labels';
 import type { Fragment, Take } from '@/core/types';
 import { getTakesForFragmentAsync } from '@/data/take-repository';
+import { useAudioMetadata } from '@/hooks/use-audio-metadata';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { useNowMs } from '@/hooks/use-now';
 import {
@@ -35,6 +37,7 @@ import { shareFragmentAsync, ShareError } from '@/services/share-service';
 import { AddToPlaylistSheet, type PlaylistTarget } from '@/ui/components/add-to-playlist-sheet';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
+import { FileInfoSection } from '@/ui/components/file-info-section';
 import { MusicalDetailsRow, MusicalDetailsSheet } from '@/ui/components/musical-details';
 import { RecordingsSection } from '@/ui/components/recordings-section';
 import { StemsSection } from '@/ui/components/stems-section';
@@ -86,6 +89,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
   const [tempoBpm, setTempoBpm] = useState(fragment.tempoBpm);
   const [isDetailsSheetVisible, setIsDetailsSheetVisible] = useState(false);
   const [playlistTarget, setPlaylistTarget] = useState<PlaylistTarget | null>(null);
+  const fileMetadata = useAudioMetadata(fragment.audioPath);
 
   const saveTextAsync = () => saveFragmentTextAsync(database, fragment, titleText, bodyText);
   const fullTakes = takes.filter((take) => take.kind === 'take');
@@ -165,6 +169,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
         )}
 
         <MusicalDetailsRow musicalKey={musicalKey} tempoBpm={tempoBpm} onPress={() => setIsDetailsSheetVisible(true)} />
+        <FileInfoSection metadata={fileMetadata} musicalKey={musicalKey} tempoBpm={tempoBpm} onUseMusicalDetails={saveDetails} />
 
         <Text style={styles.sectionHeading}>Lyrics</Text>
         <TextInput

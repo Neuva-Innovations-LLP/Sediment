@@ -4,13 +4,22 @@
  * A seekable position bar with elapsed and remaining time underneath. Tap or
  * drag anywhere on it to jump; while dragging, the thumb follows the finger
  * and the seek happens on release.
+ *
+ * After a seek the bar holds the new position until the player reports it.
+ * Without that hold, the next status update (still from before the seek)
+ * would snap the thumb back for a moment: the "glitch" reported in DEVLOG 018.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
 import { COLORS, FONT_FAMILY, FONT_SIZE, SPACING } from '@/ui/theme';
+
+/** How close (seconds) the player's position must come to a seek target to count as arrived. */
+const SEEK_ARRIVAL_TOLERANCE_SECONDS = 1.5;
+/** Give up holding a seek target after this long, in case the player never reports it. */
+const SEEK_HOLD_TIMEOUT_MS = 2000;
 
 interface ProgressBarProps {
   currentSeconds: number;
@@ -27,7 +36,18 @@ interface ProgressBarProps {
 export function ProgressBar({ currentSeconds, durationSeconds, onSeek, hasTimes = true, loopStartSeconds = null, loopEndSeconds = null }: ProgressBarProps) {
   const [width, setWidth] = useState(0);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
-  const playedRatio = durationSeconds > 0 ? Math.min(1, currentSeconds / durationSeconds) : 0;
+  const [pendingSeekSeconds, setPendingSeekSeconds] = useState<number | null>(null);
+  const safeCurrentSeconds = Math.min(Math.max(currentSeconds, 0), durationSeconds > 0 ? durationSeconds : currentSeconds);
+  const isHoldingSeek = pendingSeekSeconds !== null && Math.abs(safeCurrentSeconds - pendingSeekSeconds) > SEEK_ARRIVAL_TOLERANCE_SECONDS;
+  const shownSeconds = isHoldingSeek && pendingSeekSeconds !== null ? pendingSeekSeconds : safeCurrentSeconds;
+
+  // Stop holding after a while, in case the player never reports the target.
+  useEffect(() => {
+    if (pendingSeekSeconds === null) return;
+    const timeoutId = setTimeout(() => setPendingSeekSeconds(null), SEEK_HOLD_TIMEOUT_MS);
+    return () => clearTimeout(timeoutId);
+  }, [pendingSeekSeconds]);
+  const playedRatio = durationSeconds > 0 ? Math.min(1, shownSeconds / durationSeconds) : 0;
   const shownRatio = dragRatio ?? playedRatio;
 
   const ratioFromEvent = (event: GestureResponderEvent) => (width > 0 ? Math.min(1, Math.max(0, event.nativeEvent.locationX / width)) : 0);
@@ -43,7 +63,9 @@ export function ProgressBar({ currentSeconds, durationSeconds, onSeek, hasTimes 
         onResponderGrant={(event) => setDragRatio(ratioFromEvent(event))}
         onResponderMove={(event) => setDragRatio(ratioFromEvent(event))}
         onResponderRelease={(event) => {
-          onSeek(ratioFromEvent(event) * durationSeconds);
+          const targetSeconds = ratioFromEvent(event) * durationSeconds;
+          setPendingSeekSeconds(targetSeconds);
+          onSeek(targetSeconds);
           setDragRatio(null);
         }}
         onResponderTerminate={() => setDragRatio(null)}

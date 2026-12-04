@@ -3,6 +3,7 @@
  *
  * Visual tokens for Sediment. Every screen and component takes colours,
  * spacing and type from here; no hard-coded hex values elsewhere.
+ * Colours come from the theme chosen in Settings (core/themes.ts).
  *
  * Direction (v2, DEVLOG 017): a dark music player with a warm, physical
  * character, like studio gear rather than a tech product.
@@ -11,49 +12,27 @@
  *   "now playing". No gradients, glows or emoji.
  * - Big, tight, bold titles; small uppercase labels; monospace for times,
  *   tempos and keys, like a tape log.
- * - Artwork is generated from layered bands of earth colours (the sediment),
- *   so every idea and playlist has a recognisable cover without images.
+ * - Artwork is generated (core/cover-art.ts): waved layers of sediment
+ *   coloured by the song's key, with one accent line as the brand mark.
  */
 
 import { Platform } from 'react-native';
 
+import { buildThemeColors, THEMES, type ThemeColors, type ThemePreference } from '@/core/themes';
 import type { SinkLayer } from '@/core/types';
+import { readThemePreferenceSync } from '@/services/theme-preference';
 
-/** Colour palette. */
-export const COLORS = {
-  /** App background. */
-  background: '#0F0E0D',
-  /** Cards, sheets, the mini-player. */
-  surface: '#1A1917',
-  /** Inputs, pressed states, chips. */
-  surfaceRaised: '#262421',
-  /** Hairline borders. */
-  border: '#2E2B28',
-  /** Primary text: warm white. */
-  textPrimary: '#F3EFE7',
-  /** Secondary text. */
-  textSecondary: '#ABA59B',
-  /** Hints and captions. */
-  textMuted: '#716C64',
-  /** Signal orange: primary actions and what's playing. */
-  accent: '#FF6A2B',
-  /** Text and icons drawn on the accent. */
-  onAccent: '#170A03',
-  /** Recording indicator. */
-  recording: '#FF453A',
-  /** Rescue action (keep). */
-  rescue: '#9CCB8E',
-  /** Release action (let go). */
-  release: '#D9776A',
-} as const;
+/** The theme chosen in Settings, read once at start-up (changing it restarts the app). */
+export const THEME_PREFERENCE: ThemePreference = readThemePreferenceSync();
+
+/** True for light themes (status bar icons go dark). */
+export const IS_LIGHT_THEME = THEMES[THEME_PREFERENCE.themeId].isLight;
+
+/** Colour palette of the active theme. See core/themes.ts for what each colour is for. */
+export const COLORS: ThemeColors = buildThemeColors(THEME_PREFERENCE);
 
 /** Background colour of each Sink layer, top (lightest) to bottom (darkest). */
-export const SINK_LAYER_COLORS: Record<SinkLayer, string> = {
-  surface: '#4A3F33',
-  shallows: '#3A3129',
-  deep: '#2A2420',
-  abyss: '#1D1916',
-};
+export const SINK_LAYER_COLORS: Record<SinkLayer, string> = THEMES[THEME_PREFERENCE.themeId].sinkLayerColors;
 
 /** Display names for each Sink layer. */
 export const SINK_LAYER_NAMES: Record<SinkLayer, string> = {
@@ -62,9 +41,6 @@ export const SINK_LAYER_NAMES: Record<SinkLayer, string> = {
   deep: 'Deep',
   abyss: 'Abyss',
 };
-
-/** Earth tones that generated cover art is drawn from. */
-export const COVER_PALETTE = ['#C9773F', '#8E4A32', '#D8B07A', '#5E6B52', '#3F4A55', '#B8A48C', '#6F3B2E', '#9AA38F', '#2F2A26', '#E3D3B5'] as const;
 
 /** Spacing scale in density-independent pixels. */
 export const SPACING = {

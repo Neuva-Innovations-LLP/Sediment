@@ -26,6 +26,7 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 **Work on songs**
 - The **Workbench** holds up to five ideas you're actively working on.
 - Each idea is a song sheet: title, lyrics and chords, key and tempo, and the main recording.
+- **File info**: recordings from a DAW or another app show what their tags say (artist, album, year, genre, composer, comment, format). A key or tempo in the tags fills the idea's own, and imports take their title from the tags.
 - **Takes**: record or attach more versions of the same song.
 - **Practice tools** on every recording: slow down without changing the key, shift pitch by semitones (tape-style), loop the whole thing or just an A–B section, and play a click at the song's tempo.
 - **Stems**: add the separate tracks exported from your DAW (vocals, guitar, drums…). The mixer plays them in sync, with mute and solo on each track.
@@ -37,16 +38,21 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 - **Stations**: Workbench, Last 3 days, and Sink radio (old ideas, one at a time).
 - **Playlists** mix songs, takes and videos into a running order: a set list, a demo order, an EP.
 - A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. Playback continues with the screen off, with lock-screen controls.
+- Play, pause, skips and seeks fade briefly instead of cutting, and the sleep timer fades out.
+- **Covers**: a file's own artwork is shown when it has one. Otherwise each song gets generated layers of sediment, coloured by its key and layered by its tempo, with the app's accent line through it.
 
 **Tools**
 - **Metronome** with tap tempo and accented first beat. It's a sample-accurate loop, so it keeps time.
 - **Reference tone** for any note (A = 440 Hz), to tune or find the key.
 
+**Make it yours**
+- Three colour themes (Ember, Paper, Black) and any accent colour, from swatches or a hex code.
+
 **Keep it safe**
 - **Backup** to a folder you choose (for example one your Drive or Syncthing app syncs) or through the share sheet. Restore merges and never overwrites.
 - **Release** deletes an idea after 30 days, and you can restore it until then.
 
-Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead. Effects such as reverb and pitch shifting that keeps the tempo need a native audio engine, which isn't in the app yet.
+Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead. Effects such as reverb and pitch shifting that keeps the tempo need a native audio engine, which isn't in the app yet. The same engine would let Sediment detect key and tempo from the audio itself; today they come from the file's tags or from you.
 
 ## Run it
 

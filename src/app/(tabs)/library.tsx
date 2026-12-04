@@ -140,6 +140,8 @@ export default function LibraryScreen() {
                   subtitle={song.subtitle}
                   durationMs={song.durationMs}
                   coverSeed={song.fragmentId}
+                  musicalKey={song.musicalKey}
+                  tempoBpm={song.tempoBpm}
                   isCurrent={currentTrack?.fragmentId === song.fragmentId && currentTrack.trackId === song.trackId}
                   onPress={() => player.playTracks(songs, songIndex, 'Songs')}
                   onLongPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: song.fragmentId } })}
