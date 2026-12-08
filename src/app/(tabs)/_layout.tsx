@@ -3,7 +3,8 @@
  *
  * The four main tabs (Home, Library, Tools, Settings) with Sediment's own
  * tab bar. The mini-player sits on top of the tab bar whenever something is
- * playing, so it's visible from every tab.
+ * playing, so it's visible from every tab. Switching tabs cross-fades
+ * quickly (the navigator's own native-driven fade).
  */
 
 import { Tabs } from 'expo-router';
@@ -25,7 +26,7 @@ const TAB_ICONS: Record<string, IconName> = {
 
 export default function TabsLayout() {
   return (
-    <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: COLORS.background } }} tabBar={(props) => <TabBar {...props} />}>
+    <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: COLORS.background }, animation: 'fade' }} tabBar={(props) => <TabBar {...props} />}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="library" options={{ title: 'Library' }} />
       <Tabs.Screen name="tools" options={{ title: 'Tools' }} />

@@ -11,7 +11,9 @@
  *   <picked folder>/Sediment library/
  *   ├── manifest.json
  *   ├── db.json
- *   └── fragments/<fragmentId>/original.<ext>, take-<takeId>.<ext>, lyric.md
+ *   └── fragments/<fragmentId>/<Song title>.<ext>, <Song title> - <take>.<ext>, lyric.md
+ *
+ * Renaming a song renames its files here on the next sync.
  *
  * How it stays current: a few seconds after any change in the database, and
  * when the app goes to the background, only the files that changed are

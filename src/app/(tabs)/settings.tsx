@@ -20,7 +20,7 @@ import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatClockTime, formatRelativeAge } from '@/core/labels';
-import { isSameThemePreference, type ThemePreference } from '@/core/themes';
+import { addSavedAccent, isSameThemePreference, removeSavedAccent, type ThemePreference } from '@/core/themes';
 import { getFragmentsByStateAsync } from '@/data/fragment-repository';
 import { getSettingsAsync, setSettingAsync, type AppSettings } from '@/data/settings-repository';
 import { useFocusData } from '@/hooks/use-focus-data';
@@ -36,7 +36,7 @@ import {
 import { importAudioFilesAsync, type ImportResult } from '@/services/import-service';
 import { LIBRARY_FOLDER_NAME, restoreFromLibraryFolderAsync, syncLibraryFolderAsync, type FolderSyncResult } from '@/services/library-folder-service';
 import { setLiveEqualizer } from '@/services/music-output';
-import { applyThemePreferenceAsync } from '@/services/theme-preference';
+import { applyThemePreferenceAsync, readSavedAccentsSync, saveSavedAccentsAsync } from '@/services/theme-preference';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
@@ -56,6 +56,16 @@ export default function SettingsScreen() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pendingTheme, setPendingTheme] = useState<ThemePreference>(THEME_PREFERENCE);
   const hasThemeChange = !isSameThemePreference(pendingTheme, THEME_PREFERENCE);
+  // A custom accent applied before colours could be saved shows up as a saved one too.
+  const [savedAccents, setSavedAccents] = useState<string[]>(() => addSavedAccent(readSavedAccentsSync(), THEME_PREFERENCE.accentHex));
+
+  /** Changes the saved custom accents and stores them (no restart needed). */
+  const updateSavedAccents = (change: (current: string[]) => string[]) => {
+    const next = change(savedAccents);
+    if (next === savedAccents) return;
+    setSavedAccents(next);
+    saveSavedAccentsAsync(next).catch((caughtError: unknown) => console.warn('[settings] saving colours failed:', caughtError));
+  };
 
   const loadSettingsAsync = useCallback(async () => {
     const [settings, releasedFragments] = await Promise.all([
@@ -110,7 +120,13 @@ export default function SettingsScreen() {
         <Text style={[TYPE.screenTitle, styles.screenTitle]}>Settings</Text>
       {/* 0. Appearance */}
       <Section title="Appearance">
-        <ThemePicker value={pendingTheme} onChange={setPendingTheme} />
+        <ThemePicker
+          value={pendingTheme}
+          onChange={setPendingTheme}
+          savedAccents={savedAccents}
+          onSaveAccent={(hex) => updateSavedAccents((current) => addSavedAccent(current, hex))}
+          onRemoveAccent={(hex) => updateSavedAccents((current) => removeSavedAccent(current, hex))}
+        />
         {hasThemeChange && (
           <View style={styles.buttonRow}>
             <AppButton label="Cancel" variant="ghost" onPress={() => setPendingTheme(THEME_PREFERENCE)} style={styles.flexButton} />

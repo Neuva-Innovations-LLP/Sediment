@@ -14,12 +14,14 @@
  * live.
  */
 
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { memo, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
+import type { MusicTrack, RepeatMode } from '@/engines/music-queue';
 import { useAudioMetadata } from '@/hooks/use-audio-metadata';
 import { useFragmentVideos } from '@/hooks/use-fragment-videos';
 import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type SleepTimer, useMusicStatus } from '@/hooks/use-music-player';
@@ -31,6 +33,9 @@ import { ProgressBar } from '@/ui/components/progress-bar';
 import { SpeedSheet } from '@/ui/components/speed-sheet';
 import { Icon, type IconName } from '@/ui/icons';
 import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
+import { LyricsCard } from '@/ui/components/lyrics-card';
+import { TrackDetailsCard } from '@/ui/components/track-details-card';
+import { PRESS_SCALE, usePressScale } from '@/ui/motion';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 /** Sleep timer lengths in minutes. */
@@ -66,7 +71,8 @@ export default function NowPlayingScreen() {
   }
 
   const coverSize = Math.min(windowWidth - SPACING.lg * 2, 420);
-  const upNext = player.queue.slice(index + 1);
+  // What plays after this one (the first track again when repeating the queue).
+  const nextTrack = player.queue[index + 1] ?? (player.repeatMode === 'all' && player.queue.length > 1 ? player.queue[0] : undefined);
   const backgroundVideo = isVideoOn ? videos[0] : undefined;
   const lyrics = track.lyrics ?? fileMetadata?.lyrics ?? null;
   const isShowingFullScreenVideo = isVideoFullScreen && backgroundVideo !== undefined;
@@ -176,20 +182,19 @@ export default function NowPlayingScreen() {
         </View>
 
         {/* Keyed by track so a seek held on the previous track never carries over. */}
-        <ProgressBar key={track.trackId} currentSeconds={progress.currentSeconds} durationSeconds={progress.durationSeconds} onSeek={player.seekTo} />
+        <ProgressBar key={`progress:${track.trackId}`} currentSeconds={progress.currentSeconds} durationSeconds={progress.durationSeconds} onSeek={player.seekTo} />
 
         <View style={styles.transport}>
           <TransportButton icon="shuffle" label="Shuffle" isActive={player.isShuffled} onPress={player.toggleShuffle} />
-          <TransportButton icon="previous" label="Previous" size={30} onPress={player.playPrevious} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={status.playing ? 'Pause' : 'Play'}
-            onPress={player.togglePlayPause}
-            style={({ pressed }) => [styles.playButton, pressed && styles.pressed]}
-          >
-            <Icon name={status.playing ? 'pause' : 'play'} size={32} color={COLORS.background} />
-          </Pressable>
-          <TransportButton icon="next" label="Next" size={30} onPress={player.playNext} isDisabled={index >= player.queue.length - 1 && player.repeatMode !== 'all'} />
+          <TransportButton icon="previous" label="Previous" size={30} onPress={withTick(player.playPrevious)} />
+          <PlayButton isPlaying={status.playing} onPress={withTick(player.togglePlayPause)} />
+          <TransportButton
+            icon="next"
+            label="Next"
+            size={30}
+            onPress={withTick(player.playNext)}
+            isDisabled={index >= player.queue.length - 1 && player.repeatMode !== 'all'}
+          />
           <TransportButton
             icon={player.repeatMode === 'one' ? 'repeat-one' : 'repeat'}
             label={`Repeat ${player.repeatMode}`}
@@ -197,6 +202,21 @@ export default function NowPlayingScreen() {
             onPress={player.cycleRepeat}
           />
         </View>
+
+        {panel !== 'queue' && nextTrack && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Up next: ${nextTrack.title}. Shows the queue.`}
+            onPress={() => setPanel('queue')}
+            hitSlop={8}
+            style={({ pressed }) => [styles.nextPeek, pressed && styles.pressed]}
+          >
+            <Text style={styles.nextPeekLabel}>Next</Text>
+            <Text style={styles.nextPeekTitle} numberOfLines={1}>
+              {nextTrack.title}
+            </Text>
+          </Pressable>
+        )}
 
         <View style={styles.toolRow}>
           <ToolChip icon="speed" label={player.playbackRate === 1 ? 'Speed' : `${player.playbackRate}×`} isActive={player.playbackRate !== 1} onPress={() => setOpenSheet('speed')} />
@@ -206,47 +226,18 @@ export default function NowPlayingScreen() {
           {videos.length > 0 && <ToolChip icon="video" label="Video" isActive={isVideoOn} onPress={() => setIsVideoOn((current) => !current)} />}
         </View>
 
-        {panel === 'lyrics' && (
-          <View style={styles.panel}>
-            {lyrics ? (
-              <Text style={styles.lyrics} selectable>
-                {lyrics}
-              </Text>
-            ) : (
+        {panel === 'lyrics' &&
+          (lyrics ? (
+            <LyricsCard key={`lyrics:${track.trackId}`} lyrics={lyrics} title={track.title} artist={track.artist ?? fileMetadata?.artist ?? null} />
+          ) : (
+            <View style={styles.panel}>
               <Text style={styles.emptyText}>No lyrics for this song. Add them on its page.</Text>
-            )}
-          </View>
-        )}
+            </View>
+          ))}
 
-        {panel === 'queue' && (
-          <View style={styles.panel}>
-            {upNext.length === 0 ? (
-              <Text style={styles.emptyText}>{player.repeatMode === 'all' ? 'The queue starts again after this.' : 'This is the last track.'}</Text>
-            ) : (
-              upNext.map((queuedTrack, offset) => (
-                <Pressable
-                  key={`${queuedTrack.trackId}-${offset}`}
-                  accessibilityRole="button"
-                  onPress={() => player.skipToIndex(index + 1 + offset)}
-                  style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}
-                >
-                  <CoverArt seed={queuedTrack.fragmentId} musicalKey={queuedTrack.musicalKey} tempoBpm={queuedTrack.tempoBpm} size={40} />
-                  <View style={styles.queueText}>
-                    <Text style={styles.queueTitle} numberOfLines={1}>
-                      {queuedTrack.title}
-                    </Text>
-                    {queuedTrack.subtitle && (
-                      <Text style={styles.queueSubtitle} numberOfLines={1}>
-                        {queuedTrack.subtitle}
-                      </Text>
-                    )}
-                  </View>
-                  <Text style={styles.queueDuration}>{queuedTrack.durationMs !== null ? formatDuration(queuedTrack.durationMs) : ''}</Text>
-                </Pressable>
-              ))
-            )}
-          </View>
-        )}
+        {panel === 'queue' && <UpNextList queue={player.queue} currentIndex={index} repeatMode={player.repeatMode} onSkipTo={player.skipToIndex} />}
+
+        <TrackDetailsCard track={track} fileMetadata={fileMetadata} contextLabel={player.contextLabel} />
 
         <Pressable
           accessibilityRole="button"
@@ -264,6 +255,80 @@ export default function NowPlayingScreen() {
       <SpeedSheet isVisible={openSheet === 'speed'} speed={player.playbackRate} onSelect={player.setPlaybackRate} onClose={() => setOpenSheet(null)} />
       <OptionSheet isVisible={openSheet === 'timer'} title="Sleep timer" note="Playback pauses when the timer ends." options={timerOptions} onClose={() => setOpenSheet(null)} />
     </SafeAreaView>
+  );
+}
+
+/**
+ * The tracks after the current one. Memoised and given only what it shows,
+ * so it stays still while the position ticks (the queue can be a whole library).
+ */
+const UpNextList = memo(function UpNextList({
+  queue,
+  currentIndex,
+  repeatMode,
+  onSkipTo,
+}: {
+  queue: readonly MusicTrack[];
+  currentIndex: number;
+  repeatMode: RepeatMode;
+  onSkipTo: (index: number) => void;
+}) {
+  const upNext = queue.slice(currentIndex + 1);
+  return (
+    <View style={styles.panel}>
+      {upNext.length === 0 ? (
+        <Text style={styles.emptyText}>{repeatMode === 'all' ? 'The queue starts again after this.' : 'This is the last track.'}</Text>
+      ) : (
+        upNext.map((queuedTrack, offset) => (
+          <Pressable
+            key={`${queuedTrack.trackId}-${offset}`}
+            accessibilityRole="button"
+            onPress={() => onSkipTo(currentIndex + 1 + offset)}
+            style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}
+          >
+            <CoverArt seed={queuedTrack.fragmentId} musicalKey={queuedTrack.musicalKey} tempoBpm={queuedTrack.tempoBpm} size={40} />
+            <View style={styles.queueText}>
+              <Text style={styles.queueTitle} numberOfLines={1}>
+                {queuedTrack.title}
+              </Text>
+              {queuedTrack.subtitle && (
+                <Text style={styles.queueSubtitle} numberOfLines={1}>
+                  {queuedTrack.subtitle}
+                </Text>
+              )}
+            </View>
+            <Text style={styles.queueDuration}>{queuedTrack.durationMs !== null ? formatDuration(queuedTrack.durationMs) : ''}</Text>
+          </Pressable>
+        ))
+      )}
+    </View>
+  );
+});
+
+/** Runs `action` with a light haptic tick, for the transport controls. */
+function withTick(action: () => void): () => void {
+  return () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    action();
+  };
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** The big play/pause button; it gives a little under the thumb. */
+function PlayButton({ isPlaying, onPress }: { isPlaying: boolean; onPress: () => void }) {
+  const { onPressIn, onPressOut, pressStyle } = usePressScale(PRESS_SCALE.button - 0.05);
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      style={[styles.playButton, pressStyle]}
+    >
+      <Icon name={isPlaying ? 'pause' : 'play'} size={32} color={COLORS.background} />
+    </AnimatedPressable>
   );
 }
 
@@ -356,6 +421,9 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   toolRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
+  nextPeek: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.sm, paddingHorizontal: SPACING.lg },
+  nextPeekLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
+  nextPeekTitle: { flexShrink: 1, color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1, fontWeight: '600' },
   toolChip: {
     flex: 1,
     alignItems: 'center',
@@ -366,7 +434,6 @@ const styles = StyleSheet.create({
   },
   toolLabel: { fontSize: 11, fontWeight: '600' },
   panel: { backgroundColor: COLORS.surface, borderRadius: RADIUS.lg, padding: SPACING.lg, gap: SPACING.sm },
-  lyrics: { color: COLORS.textPrimary, fontSize: 19, lineHeight: 30, fontWeight: '600' },
   emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
   link: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
   queueRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingVertical: SPACING.xs + 2 },

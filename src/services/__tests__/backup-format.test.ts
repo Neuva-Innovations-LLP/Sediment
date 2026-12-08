@@ -2,7 +2,7 @@
  * Tests for services/backup-format.ts: the open backup ZIP format.
  */
 
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 
 import { BACKUP_FORMAT_VERSION } from '@/core/constants';
 import { fragmentToRow } from '@/data/row-mappers';
@@ -40,7 +40,11 @@ describe('backup format', () => {
     const folderFiles: Record<string, Uint8Array> = {};
     for (const [entryPath, text] of Object.entries(getBackupTextEntries(rows, { appVersion: '0.1.0', exportedAt: 99 }))) folderFiles[entryPath] = strToU8(text);
     const audioEntries = getBackupAudioEntries(rows);
-    expect(audioEntries).toEqual([{ entryPath: `fragments/AUDIO1/${audioFragment.audioPath!.split('/').pop()}`, audioPath: audioFragment.audioPath, fragmentId: 'AUDIO1', takeId: null }]);
+    const phoneFileName = audioFragment.audioPath!.split('/').pop()!;
+    const extension = phoneFileName.slice(phoneFileName.lastIndexOf('.'));
+    expect(audioEntries).toEqual([
+      { entryPath: `fragments/AUDIO1/Evening hum · Tue${extension}`, audioPath: audioFragment.audioPath, phoneFileName, fragmentId: 'AUDIO1', takeId: null },
+    ]);
     folderFiles[audioEntries[0].entryPath] = audioBytes;
 
     const contents = readBackupEntries(folderFiles);
@@ -101,6 +105,60 @@ describe('backup format', () => {
     const contents = unpackBackup(zipBytes);
     expect(contents.audioFileNameByFragmentId?.get('MP3ONE')).toBe('original.mp3');
     expect(Array.from(contents.audioBytesByFragmentId.get('MP3ONE')!)).toEqual([7, 7]);
+  });
+
+  it('names recordings after the song, unique within the folder (format v4)', () => {
+    const song = makeFragment({ id: 'SONG9', title: 'Harbour: Lights?', audioPath: 'fragments/SONG9/original.mp3' });
+    const untitled = makeFragment({ id: 'HUM1', title: null, audioPath: 'fragments/HUM1/original.m4a' });
+    const takeRow = (id: string, label: string | null, createdAt: number, kind = 'take') => ({
+      id,
+      fragment_id: 'SONG9',
+      audio_path: `fragments/SONG9/take-${id}.wav`,
+      duration_ms: null,
+      created_at: createdAt,
+      label,
+      kind,
+    });
+    const entries = getBackupAudioEntries({
+      fragmentRows: [fragmentToRow(song), fragmentToRow(untitled)],
+      takeRows: [takeRow('T2', 'Vocals', 2), takeRow('T1', 'vocals', 1), takeRow('T3', null, 3, 'stem')],
+    });
+    expect(entries.map((entry) => entry.entryPath)).toEqual([
+      'fragments/SONG9/Harbour Lights.mp3',
+      'fragments/HUM1/original.m4a',
+      'fragments/SONG9/Harbour Lights - vocals.wav',
+      'fragments/SONG9/Harbour Lights - Vocals (2).wav',
+      'fragments/SONG9/Harbour Lights - Stem.wav',
+    ]);
+
+    // Restored files get their phone names back.
+    const zipEntries = unzipSync(
+      packBackup({
+        fragmentRows: [fragmentToRow(song)],
+        impressionRows: [],
+        audioBytesByFragmentId: new Map([['SONG9', new Uint8Array([3])]]),
+        takeRows: [takeRow('T1', 'Vocals', 1)],
+        takeAudioBytesByTakeId: new Map([['T1', new Uint8Array([5])]]),
+        appVersion: '0.4.0',
+        exportedAt: 7,
+      })
+    );
+    expect(Object.keys(zipEntries)).toContain('fragments/SONG9/Harbour Lights.mp3');
+    const contents = readBackupEntries(zipEntries);
+    expect(contents.audioFileNameByFragmentId?.get('SONG9')).toBe('original.mp3');
+    expect(contents.takeAudioFileNameByTakeId?.get('T1')).toBe('take-T1.wav');
+    expect(Array.from(contents.takeAudioBytesByTakeId.get('T1')!)).toEqual([5]);
+  });
+
+  it('still reads folders written with the old fixed names', () => {
+    const song = makeFragment({ id: 'OLD1', title: 'Old song', audioPath: 'fragments/OLD1/original.m4a' });
+    const rows = { fragmentRows: [fragmentToRow(song)], impressionRows: [], takeRows: [] };
+    const files: Record<string, Uint8Array> = {};
+    for (const [entryPath, text] of Object.entries(getBackupTextEntries(rows, { appVersion: '0.3.0', exportedAt: 1 }))) files[entryPath] = strToU8(text);
+    files['fragments/OLD1/original.m4a'] = new Uint8Array([8]);
+    const contents = readBackupEntries(files);
+    expect(contents.audioFileNameByFragmentId?.get('OLD1')).toBe('original.m4a');
+    expect(Array.from(contents.audioBytesByFragmentId.get('OLD1')!)).toEqual([8]);
   });
 
   it('round-trips takes with their own file names (format v2)', () => {

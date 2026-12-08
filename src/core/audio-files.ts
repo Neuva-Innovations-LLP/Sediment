@@ -79,6 +79,27 @@ export function isOriginalAudioFileName(fileName: string): boolean {
   return /^original\.[a-z0-9]{1,5}$/.test(fileName);
 }
 
+/** Longest name part kept by toSafeFileBaseName (cloud providers and SD cards cap whole paths). */
+const SAFE_FILE_BASE_NAME_MAX_LENGTH = 80;
+
+/**
+ * Text made safe to use as a file name on any folder (Windows, Android
+ * document providers, cloud drives): drops \ / : * ? " < > | and control
+ * characters, squeezes spaces, trims dots and spaces from the ends, and
+ * shortens it. Null when nothing usable is left.
+ * "Harbour Lights: v2?" → "Harbour Lights v2".
+ */
+export function toSafeFileBaseName(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const safeName = text
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, SAFE_FILE_BASE_NAME_MAX_LENGTH)
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  return safeName || null;
+}
+
 /** Common video MIME types → extension. */
 const VIDEO_MIME_EXTENSIONS: Record<string, string> = {
   'video/mp4': 'mp4',

@@ -898,3 +898,70 @@ Asked for:
 **Next**
 - Device test of the list above.
 - Lyric sync (timed lines) is still open.
+
+## 2026-12-08 · Entry 025 · Saved accent colours, playing indicator everywhere, song-named files, light motion, fewer re-renders
+
+Entry 024's work was committed first (`b84bc5c`) so this entry stands on its own.
+
+**Saved custom accents**
+- The colour picker now only opens from the "+" swatch. "Save colour" adds the colour as a swatch beside the presets and selects it; "Cancel" puts the previous accent back. Long-press a saved colour to remove it.
+- `core/themes.ts`: `addSavedAccent` (normalises, skips presets and duplicates, keeps the newest 12), `removeSavedAccent`, `parseSavedAccents`, `isPresetAccent`. Tested.
+- Stored apart from the theme under `sediment.savedAccents` (`services/theme-preference.ts`), so saving a colour needs no restart. A custom accent applied before this existed shows up as a saved swatch.
+
+**Playing indicator across lists**
+- Track ids differ by list (the Library uses the idea id, a playlist uses its item id), so a song started in one list showed nothing in the other.
+- `isSameRecording` (`engines/music-queue.ts`) compares idea and file. The Library uses it. A playlist marks the exact item when it's playing from that playlist (a song can be in it twice), and otherwise every entry with the same recording.
+
+**Library folder: files named after the song**
+- `fragments/<id>/Harbour Lights.m4a` instead of `original.m4a`; takes are `Harbour Lights - <take name>.<ext>` (or `- Take` / `- Stem` / `- Video` if unnamed). Untitled ideas keep `original.<ext>`. Names are cleaned for any file system (`toSafeFileBaseName`), kept unique per folder ignoring case with " (2)", and takes are ordered by date so names stay put. Folders are still named by id, so a rename only renames the files on the next sync (the mirror writes the new name and deletes the old).
+- The ZIP backup uses the same layout. Backup format is now v4; an older app refuses a v4 backup with its "update the app" message rather than restoring without audio.
+- Restore finds v4 files through db.json (the same naming again) and still reads v1 to v3 names. Restored files keep their phone names (`original.<ext>`, `take-<id>.<ext>`).
+
+**Motion** (`ui/motion.ts`)
+- Short and native-driver only; all of it switches off with the phone's Reduce motion setting.
+- Buttons and track rows shrink slightly while held. The mini-player eases in when music starts. Tabs cross-fade. The custom-colour panel opens and closes with a quick layout ease.
+- The playing meter in track rows bounces while music plays and settles when paused.
+
+**Lighter**
+- `useCurrentTrack` and the player provider only follow the track index and play state (`useMusicStatusValue`). Before, the Library and playlist screens re-rendered their whole list 4 times a second while music played. The mini-player's progress line is now its own component.
+- `CoverArt` and `TrackRow` are memoised. Now Playing's "Up next" list is a memoised component, so the queue's SVG covers no longer redraw with every position tick.
+- `useFocusData` no longer runs loads side by side: a change during a load asks for one more load after it. A burst of writes (import, folder sync) is a couple of loads instead of one per write.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 287 tests passing (new: saved accents, song-named backup entries, reading old-name folders).
+- Not checked on a device: the motion feel and Reduce motion, the playing indicator across Library and playlists, and a real library folder going from old names to song names (the old files should be deleted after the first sync).
+
+**Next**
+- Device test of the list above.
+- Lyric sync (timed lines) is still open.
+
+## 2026-12-08 · Entry 026 · Now Playing: livelier transport and a next-track peek
+
+- The big play/pause button gives a little under the thumb (`usePressScale` from `ui/motion.ts`, slightly deeper than other buttons).
+- Previous, play/pause and next give a light haptic tick (`expo-haptics`, already installed; failures are ignored).
+- A "Next · <title>" line sits under the controls (the first track when repeating the whole queue). Tapping it opens the Up next panel. It's hidden while that panel is open or when nothing comes next.
+- Checks: `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` passing. Not checked on a device: how the haptics and the press feel.
+
+## 2026-12-08 · Entry 027 · Now Playing: compact and full lyrics, "About this song"
+
+**Lyrics** (`ui/components/lyrics-card.tsx`). Modelled on music-player lyrics cards; the fades follow Apple Music.
+- Compact: an accent-tinted card (`mixHexColors` in `core/colors.ts`, tested) with the first 6 lines in large bold type. It fades out at the bottom and has an "Expand" pill. Tapping it opens the full view.
+- Full: a full-screen view in the same tint, which fades in as it opens.
+  - Lines fade and rise in one after another (45 ms apart; past the 14th line they come in together).
+  - The top and bottom edges fade into the background, so lines drift in and out as you scroll. Blank lines become stanza gaps. Chevron or back closes it.
+  - Native-driver animation only. With Reduce motion on, the lines just appear.
+- Lyrics aren't timed, so nothing follows the playback position yet (timed lyrics are still on the list).
+
+**About this song** (`ui/components/track-details-card.tsx`)
+- A credits-style card under the panels: artist, album, album artist, year, genre, composer, key, tempo, length, version (take name), file format and "Playing from".
+- Details stored on the idea win over the file's tags. Empty rows are hidden. Memoised, so it doesn't redraw with the position.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 288 passing.
+- Not checked on a device: the tint and text contrast on each theme, and the line fade-in.
+
+## 2026-12-08 · Entry 028 · Fix: duplicate key warning in Now Playing
+
+- "Encountered two children with the same key" showed in Now Playing (and stayed in the dev error log on the idea page afterwards). Entry 027 keyed the lyrics card by the track id, and the progress bar beside it in the same scroll view already used that key.
+- Both keys now have a prefix (`progress:` and `lyrics:`). They still reset their component when the track changes.
+- Checks: `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` passing.

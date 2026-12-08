@@ -9,14 +9,17 @@
  *   ├── manifest.json                 format id + version, counts, export time
  *   ├── db.json                       { fragments, impressions, takes, playlists, playlistItems } as rows
  *   └── fragments/<fragmentId>/
- *       ├── original.<ext>            the main recording (if any): m4a for in-app recordings,
- *       │                             the original format for imports (mp3, ogg…)
- *       ├── take-<takeId>.<ext>       takes, stems and videos attached later (format v2+;
- *       │                             the row's `kind` says which, v3+)
+ *       ├── <Song title>.<ext>        the main recording (if any): m4a for in-app recordings,
+ *       │                             the original format for imports (mp3, ogg…).
+ *       │                             "original.<ext>" when the idea has no title (and in v1–v3).
+ *       ├── <Song title> - <take>.<ext>  takes, stems and videos attached later (format v2+;
+ *       │                             the row's `kind` says which, v3+). "take-<takeId>.<ext>" in v2–v3.
  *       └── lyric.md                  title + text (if any), human-readable
  *
  * Version history: v1 = fragments + impressions. v2 = adds takes. v3 = takes
- * carry a kind (take, stem, video) and playlists are included. Older backups
+ * carry a kind (take, stem, video) and playlists are included. v4 = recordings
+are named after the song instead of "original" and "take-<id>", so the folder
+reads well in a file manager; restore finds them through db.json. Older backups
  * restore fine; an older app refuses a newer backup with a clear message.
  *
  * Rows use the same snake_case shape as the database. `audio_path` stays
@@ -30,7 +33,7 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
-import { getFileNameFromPath, getTakeIdFromFileName, isOriginalAudioFileName } from '@/core/audio-files';
+import { getFileNameFromPath, getTakeIdFromFileName, isOriginalAudioFileName, ORIGINAL_AUDIO_BASE_NAME, toSafeFileBaseName } from '@/core/audio-files';
 import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME } from '@/core/constants';
 import type { FragmentRow, ImpressionRow, PlaylistItemRow, PlaylistRow, TakeRow } from '@/data/row-mappers';
 
@@ -95,10 +98,12 @@ export type BackupRows = Pick<BackupContents, 'fragmentRows' | 'impressionRows' 
 
 /** Where one stored recording goes in the layout. */
 export interface BackupAudioEntry {
-  /** Path inside the backup, e.g. "fragments/<id>/original.mp3". */
+  /** Path inside the backup, e.g. "fragments/<id>/Harbour Lights.mp3". */
   entryPath: string;
   /** The recording's relative path on the phone. */
   audioPath: string;
+  /** Its file name on the phone ("original.mp3", "take-<id>.m4a"), used again when restoring. */
+  phoneFileName: string;
   fragmentId: string;
   /** Set for takes, stems and videos; null for an idea's main recording. */
   takeId: string | null;
@@ -137,29 +142,52 @@ export function getBackupTextEntries(rows: BackupRows, meta: { appVersion: strin
   return textEntries;
 }
 
+/** Names for a take's file when it has no label. */
+const TAKE_KIND_NAMES: Record<string, string> = { take: 'Take', stem: 'Stem', video: 'Video' };
+
+/** The extension of a stored file name ("original.mp3" → ".mp3"), or "" if it has none. */
+function getDottedExtension(fileName: string): string {
+  return /\.[A-Za-z0-9]{1,5}$/.exec(fileName)?.[0].toLowerCase() ?? '';
+}
+
 /**
- * Where every stored recording goes: each idea's main recording keeps its
- * real file name ("original.mp3", "original.m4a"…) so the format survives a
- * restore; takes go beside it as "take-<id>.<ext>".
+ * Where every stored recording goes. Each idea keeps its own folder (named by
+ * id, so renaming a song never moves the folder) and its files are named
+ * after the song: "Harbour Lights.m4a", "Harbour Lights - Vocals.wav". The
+ * real extension is kept. Names are unique within a folder (ignoring case,
+ * as most cloud drives do) by adding " (2)", " (3)"…
  */
 export function getBackupAudioEntries(rows: Pick<BackupRows, 'fragmentRows' | 'takeRows'>): BackupAudioEntry[] {
   const audioEntries: BackupAudioEntry[] = [];
+  const titleByFragmentId = new Map(rows.fragmentRows.map((fragmentRow) => [fragmentRow.id, toSafeFileBaseName(fragmentRow.title)]));
+  const usedNamesByFragmentId = new Map<string, Set<string>>();
+
+  const claimName = (fragmentId: string, baseName: string, extension: string) => {
+    let usedNames = usedNamesByFragmentId.get(fragmentId);
+    if (!usedNames) {
+      usedNames = new Set();
+      usedNamesByFragmentId.set(fragmentId, usedNames);
+    }
+    let fileName = `${baseName}${extension}`;
+    for (let copyNumber = 2; usedNames.has(fileName.toLowerCase()); copyNumber += 1) fileName = `${baseName} (${copyNumber})${extension}`;
+    usedNames.add(fileName.toLowerCase());
+    return fileName;
+  };
+
   for (const fragmentRow of rows.fragmentRows) {
     if (!fragmentRow.audio_path) continue;
-    audioEntries.push({
-      entryPath: `fragments/${fragmentRow.id}/${getFileNameFromPath(fragmentRow.audio_path)}`,
-      audioPath: fragmentRow.audio_path,
-      fragmentId: fragmentRow.id,
-      takeId: null,
-    });
+    const phoneFileName = getFileNameFromPath(fragmentRow.audio_path);
+    const fileName = claimName(fragmentRow.id, titleByFragmentId.get(fragmentRow.id) ?? ORIGINAL_AUDIO_BASE_NAME, getDottedExtension(phoneFileName));
+    audioEntries.push({ entryPath: `fragments/${fragmentRow.id}/${fileName}`, audioPath: fragmentRow.audio_path, phoneFileName, fragmentId: fragmentRow.id, takeId: null });
   }
-  for (const takeRow of rows.takeRows) {
-    audioEntries.push({
-      entryPath: `fragments/${takeRow.fragment_id}/${getFileNameFromPath(takeRow.audio_path)}`,
-      audioPath: takeRow.audio_path,
-      fragmentId: takeRow.fragment_id,
-      takeId: takeRow.id,
-    });
+  // Oldest first, so a take's name doesn't change when another is added.
+  const takeRows = [...rows.takeRows].sort((first, second) => first.created_at - second.created_at || first.id.localeCompare(second.id));
+  for (const takeRow of takeRows) {
+    const phoneFileName = getFileNameFromPath(takeRow.audio_path);
+    const songName = titleByFragmentId.get(takeRow.fragment_id) ?? 'Untitled';
+    const takeName = toSafeFileBaseName(takeRow.label) ?? TAKE_KIND_NAMES[takeRow.kind ?? 'take'] ?? 'Take';
+    const fileName = claimName(takeRow.fragment_id, `${songName} - ${takeName}`, getDottedExtension(phoneFileName));
+    audioEntries.push({ entryPath: `fragments/${takeRow.fragment_id}/${fileName}`, audioPath: takeRow.audio_path, phoneFileName, fragmentId: takeRow.fragment_id, takeId: takeRow.id });
   }
   return audioEntries;
 }
@@ -224,27 +252,41 @@ export function readBackupEntries(zipEntries: Record<string, Uint8Array>): Backu
   const playlistRows = databaseJson.playlists ?? [];
   const playlistItemRows = databaseJson.playlistItems ?? [];
 
-  // Find each audio entry, whatever its extension:
+  // Find each audio entry. v4 names come from db.json (getBackupAudioEntries
+  // names them the same way again); older backups use fixed names:
   //   "fragments/<id>/original.<ext>"      → main recording
   //   "fragments/<id>/take-<takeId>.<ext>" → take (only if db.json lists that take for that idea)
+  // Restored files take their phone name ("original.mp3"), whatever the backup called them.
   const audioBytesByFragmentId = new Map<string, Uint8Array>();
   const audioFileNameByFragmentId = new Map<string, string>();
   const takeAudioBytesByTakeId = new Map<string, Uint8Array>();
   const takeAudioFileNameByTakeId = new Map<string, string>();
   const fragmentIds = new Set(fragmentRows.map((fragmentRow) => fragmentRow.id));
   const fragmentIdByTakeId = new Map(takeRows.map((takeRow) => [takeRow.id, takeRow.fragment_id]));
+  const namedEntriesByPath = new Map(getBackupAudioEntries({ fragmentRows, takeRows }).map((audioEntry) => [audioEntry.entryPath, audioEntry]));
   for (const [entryPath, entryBytes] of Object.entries(zipEntries)) {
+    const namedEntry = namedEntriesByPath.get(entryPath);
+    if (namedEntry) {
+      if (namedEntry.takeId === null) {
+        audioBytesByFragmentId.set(namedEntry.fragmentId, entryBytes);
+        audioFileNameByFragmentId.set(namedEntry.fragmentId, namedEntry.phoneFileName);
+      } else {
+        takeAudioBytesByTakeId.set(namedEntry.takeId, entryBytes);
+        takeAudioFileNameByTakeId.set(namedEntry.takeId, namedEntry.phoneFileName);
+      }
+      continue;
+    }
     const pathParts = entryPath.split('/');
     if (pathParts.length !== 3 || pathParts[0] !== 'fragments') continue;
     const [, fragmentId, entryFileName] = pathParts;
     if (!fragmentIds.has(fragmentId)) continue;
-    if (isOriginalAudioFileName(entryFileName)) {
+    if (isOriginalAudioFileName(entryFileName) && !audioBytesByFragmentId.has(fragmentId)) {
       audioBytesByFragmentId.set(fragmentId, entryBytes);
       audioFileNameByFragmentId.set(fragmentId, entryFileName);
       continue;
     }
     const takeId = getTakeIdFromFileName(entryFileName);
-    if (takeId && fragmentIdByTakeId.get(takeId) === fragmentId) {
+    if (takeId && fragmentIdByTakeId.get(takeId) === fragmentId && !takeAudioBytesByTakeId.has(takeId)) {
       takeAudioBytesByTakeId.set(takeId, entryBytes);
       takeAudioFileNameByTakeId.set(takeId, entryFileName);
     }

@@ -18,6 +18,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { isSameRecording } from '@/engines/music-queue';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
 import { loadLibraryAsync, loadStationTracksAsync, STATIONS, type Station } from '@/services/music-library';
@@ -175,7 +176,7 @@ export default function LibraryScreen() {
                   coverSeed={song.fragmentId}
                   musicalKey={song.musicalKey}
                   tempoBpm={song.tempoBpm}
-                  isCurrent={currentTrack?.fragmentId === song.fragmentId && currentTrack.trackId === song.trackId}
+                  isCurrent={isSameRecording(currentTrack, song)}
                   onPress={() => player.playTracks(songs, songIndex, 'Songs')}
                   onLongPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: song.fragmentId } })}
                 />

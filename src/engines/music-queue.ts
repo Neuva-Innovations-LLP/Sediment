@@ -132,6 +132,19 @@ export function shuffleKeepingFirst(tracks: readonly MusicTrack[], firstIndex: n
   return [tracks[safeFirstIndex], ...rest];
 }
 
+/**
+ * True if `track` plays the same recording as `candidate` (same idea, same
+ * file), wherever it was queued from. Track ids differ between lists (a
+ * playlist uses its item ids, the Library the idea's id), so lists compare
+ * recordings to show what's playing.
+ */
+export function isSameRecording(
+  track: Pick<MusicTrack, 'fragmentId' | 'audioPath'> | null | undefined,
+  candidate: Pick<MusicTrack, 'fragmentId' | 'audioPath'>
+): boolean {
+  return !!track && track.fragmentId === candidate.fragmentId && track.audioPath === candidate.audioPath;
+}
+
 /** Total length of tracks with a known duration. */
 export function getTotalDurationMs(tracks: readonly MusicTrack[]): number {
   return tracks.reduce((sum, track) => sum + (track.durationMs ?? 0), 0);

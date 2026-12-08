@@ -4,8 +4,20 @@
  * Colour helpers, theme building and reading a stored theme choice.
  */
 
-import { getContrastRatio, getReadableTextColor, hexToHsv, hsvToHex, normalizeHexColor } from '@/core/colors';
-import { ACCENT_SWATCHES, buildThemeColors, isSameThemePreference, parseThemePreference, THEME_IDS, THEMES } from '@/core/themes';
+import { getContrastRatio, getReadableTextColor, hexToHsv, hsvToHex, mixHexColors, normalizeHexColor } from '@/core/colors';
+import {
+  ACCENT_SWATCHES,
+  addSavedAccent,
+  buildThemeColors,
+  isPresetAccent,
+  isSameThemePreference,
+  parseSavedAccents,
+  parseThemePreference,
+  removeSavedAccent,
+  SAVED_ACCENTS_MAX,
+  THEME_IDS,
+  THEMES,
+} from '@/core/themes';
 
 describe('normalizeHexColor', () => {
   it('accepts 3 and 6 digits, with or without #', () => {
@@ -82,5 +94,39 @@ describe('HSV conversion', () => {
   });
   it('round-trips swatch colours', () => {
     for (const swatch of ACCENT_SWATCHES) expect(hsvToHex(hexToHsv(swatch.hex))).toBe(swatch.hex);
+  });
+});
+
+describe('saved accents', () => {
+  it('adds new colours at the end, normalised, without presets or duplicates', () => {
+    let saved = addSavedAccent([], '#3A7BFF');
+    saved = addSavedAccent(saved, '#3a7bff');
+    saved = addSavedAccent(saved, ACCENT_SWATCHES[1].hex);
+    saved = addSavedAccent(saved, 'not a colour');
+    saved = addSavedAccent(saved, '#123');
+    expect(saved).toEqual(['#3a7bff', '#112233']);
+    expect(isPresetAccent(ACCENT_SWATCHES[0].hex.toUpperCase())).toBe(true);
+  });
+  it('keeps at most the newest few', () => {
+    let saved: string[] = [];
+    for (let index = 0; index < SAVED_ACCENTS_MAX + 2; index += 1) saved = addSavedAccent(saved, `#0000${index.toString(16).padStart(2, '0')}`);
+    expect(saved).toHaveLength(SAVED_ACCENTS_MAX);
+    expect(saved[0]).toBe('#000002');
+  });
+  it('removes a colour and reads a stored list safely', () => {
+    expect(removeSavedAccent(['#111111', '#222222'], '#111')).toEqual(['#222222']);
+    expect(parseSavedAccents('["#AABBCC", 4, "nope", "#aabbcc"]')).toEqual(['#aabbcc']);
+    expect(parseSavedAccents('{"a":1}')).toEqual([]);
+    expect(parseSavedAccents('broken')).toEqual([]);
+    expect(parseSavedAccents(null)).toEqual([]);
+  });
+});
+
+describe('mixHexColors', () => {
+  it('blends between two colours', () => {
+    expect(mixHexColors('#000000', '#ffffff', 0)).toBe('#000000');
+    expect(mixHexColors('#000000', '#FFF', 1)).toBe('#ffffff');
+    expect(mixHexColors('#000000', '#ff8000', 0.5)).toBe('#804000');
+    expect(mixHexColors('nope', '#fff', 0.5)).toBe('nope');
   });
 });

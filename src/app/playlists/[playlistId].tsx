@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
 import { deletePlaylistAsync, deletePlaylistItemAsync, renamePlaylistAsync, setPlaylistOrderAsync } from '@/data/playlist-repository';
-import { getTotalDurationMs } from '@/engines/music-queue';
+import { getTotalDurationMs, isSameRecording } from '@/engines/music-queue';
 import { moveItemInOrder, type PlaylistEntry } from '@/engines/playlist-order';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
@@ -55,6 +55,13 @@ export default function PlaylistScreen() {
   const { playlist, entries, tracks } = data;
   const contextLabel = `Playlist · ${playlist.name}`;
   const videoCount = entries.filter((entry) => entry.isVideo).length;
+  const trackByFragmentId = new Map(tracks.map((track) => [track.fragmentId, track]));
+  // Played from this playlist: mark that exact item (the same song can be in it twice).
+  // Played from anywhere else: mark the entries with the same recording.
+  const isPlayingFromHere = !!currentTrack && entries.some((entry) => entry.itemId === currentTrack.trackId);
+  const isEntryCurrent = (entry: PlaylistEntry) =>
+    !entry.isVideo &&
+    (isPlayingFromHere ? currentTrack?.trackId === entry.itemId : isSameRecording(currentTrack, { fragmentId: entry.fragmentId, audioPath: entry.mediaPath }));
   const metaParts = [`${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`];
   if (videoCount > 0) metaParts.push(`${videoCount} ${videoCount === 1 ? 'video' : 'videos'}`);
   if (getTotalDurationMs(tracks) > 0) metaParts.push(formatDuration(getTotalDurationMs(tracks)));
@@ -138,10 +145,10 @@ export default function PlaylistScreen() {
                 subtitle={entry.detail}
                 durationMs={entry.durationMs}
                 coverSeed={entry.fragmentId}
-                musicalKey={tracks.find((track) => track.fragmentId === entry.fragmentId)?.musicalKey}
-                tempoBpm={tracks.find((track) => track.fragmentId === entry.fragmentId)?.tempoBpm}
+                musicalKey={trackByFragmentId.get(entry.fragmentId)?.musicalKey}
+                tempoBpm={trackByFragmentId.get(entry.fragmentId)?.tempoBpm}
                 isVideo={entry.isVideo}
-                isCurrent={currentTrack?.trackId === entry.itemId}
+                isCurrent={isEntryCurrent(entry)}
                 onPress={() => (isEditing ? undefined : playEntry(entry))}
                 trailing={
                   isEditing ? (

@@ -9,9 +9,12 @@
  *   Settings, rings around an off-centre drop with one accent ring.
  * An optional short label (e.g. a station name) is set in the bottom-left
  * corner like a record sleeve.
+ *
+ * Memoised: its props are plain values, so screens that redraw often (Now
+ * Playing follows the position) don't redraw the SVG each time.
  */
 
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
@@ -37,7 +40,7 @@ interface CoverArtProps {
 }
 
 /** Square cover. */
-export function CoverArt({
+export const CoverArt = memo(function CoverArt({
   seed,
   size,
   musicalKey = null,
@@ -65,7 +68,7 @@ export function CoverArt({
       )}
     </View>
   );
-}
+});
 
 /** The drawn cover, in the chosen style. */
 function GeneratedCover({ seed, size, musicalKey, tempoBpm, coverStyle }: { seed: string; size: number; musicalKey: string | null; tempoBpm: number | null; coverStyle: CoverStyle }) {

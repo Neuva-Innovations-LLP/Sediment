@@ -119,9 +119,26 @@ function subscribeToStatus(listener: () => void): () => void {
   return () => statusListeners.delete(listener);
 }
 
-/** Live playback status. */
+/** Live playback status. Re-renders on every position update (4 times a second while playing). */
 export function useMusicStatus(): MusicStatus {
   return useSyncExternalStore(subscribeToStatus, () => musicStatus);
+}
+
+/**
+ * One piece of the live status. Re-renders only when that piece changes, so
+ * lists and bars that don't show the position stay still while music plays.
+ * `select` must return a plain value (number, boolean), not a new object.
+ */
+export function useMusicStatusValue<Value>(select: (status: MusicStatus) => Value): Value {
+  return useSyncExternalStore(subscribeToStatus, () => select(musicStatus));
+}
+
+const selectCurrentIndex = (status: MusicStatus) => status.currentIndex;
+const selectIsPlaying = (status: MusicStatus) => status.playing;
+
+/** True while music is playing (not paused). */
+export function useIsMusicPlaying(): boolean {
+  return useMusicStatusValue(selectIsPlaying);
 }
 
 // ---------------------------------------------------------------------------
@@ -194,7 +211,9 @@ function getTrackSource(track: MusicTrack | null): string {
 export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const database = useSQLiteContext();
   const audioRef = useRef<AudioTagHandle>(null);
-  const status = useMusicStatus();
+  // Only the index and play state: the position ticks would re-render the provider for nothing.
+  const statusIndex = useMusicStatusValue(selectCurrentIndex);
+  const isPlaying = useMusicStatusValue(selectIsPlaying);
   const [queue, setQueue] = useState<MusicTrack[]>([]);
   // The order before shuffling, so turning shuffle off restores it.
   const [unshuffledQueue, setUnshuffledQueue] = useState<MusicTrack[]>([]);
@@ -204,7 +223,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [playbackRate, setPlaybackRateState] = useState(1);
   const [sleepTimer, setSleepTimer] = useState<SleepTimer>(null);
 
-  const currentIndex = queue.length > 0 ? Math.min(Math.max(status.currentIndex, 0), queue.length - 1) : -1;
+  const currentIndex = queue.length > 0 ? Math.min(Math.max(statusIndex, 0), queue.length - 1) : -1;
   const currentTrack = currentIndex >= 0 ? queue[currentIndex] : null;
   const currentSource = getTrackSource(currentTrack);
 
@@ -472,10 +491,10 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const currentTrackId = currentTrack?.trackId ?? null;
   useEffect(() => {
     if (!currentTrack) return;
-    showNotification(currentTrack, contextLabel, status.playing, musicStatus.currentTime);
+    showNotification(currentTrack, contextLabel, isPlaying, musicStatus.currentTime);
     // The track object changes identity on every queue load; its id is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTrackId, contextLabel, status.playing]);
+  }, [currentTrackId, contextLabel, isPlaying]);
 
   // Buttons on the lock screen and notification.
   const remote = useRef({ togglePlayPause, playNext, playPrevious, seekTo, stop });
@@ -595,12 +614,12 @@ export function useMusicPlayer(): MusicPlayer {
   return musicPlayer;
 }
 
-/** The current track and its index, read from live status. */
+/** The current track and its index. Doesn't re-render as the position moves. */
 export function useCurrentTrack(): { track: MusicTrack | null; index: number } {
   const { queue } = useMusicPlayer();
-  const status = useMusicStatus();
+  const statusIndex = useMusicStatusValue(selectCurrentIndex);
   if (queue.length === 0) return { track: null, index: -1 };
-  const index = Math.min(Math.max(status.currentIndex, 0), queue.length - 1);
+  const index = Math.min(Math.max(statusIndex, 0), queue.length - 1);
   return { track: queue[index], index };
 }
 

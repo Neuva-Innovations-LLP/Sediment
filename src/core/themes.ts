@@ -66,6 +66,44 @@ export const ACCENT_SWATCHES = [
   { name: 'Rose', hex: '#e2697f' },
 ] as const;
 
+/** Most custom accent colours kept in Settings; saving one more drops the oldest. */
+export const SAVED_ACCENTS_MAX = 12;
+
+/** True if `hex` is one of the offered swatches (any case, 3 or 6 digits). */
+export function isPresetAccent(hex: string | null): boolean {
+  const normalizedHex = normalizeHexColor(hex);
+  return normalizedHex !== null && ACCENT_SWATCHES.some((swatch) => swatch.hex === normalizedHex);
+}
+
+/** Reads the stored list of custom accents (JSON array), dropping anything that isn't a colour. */
+export function parseSavedAccents(storedJson: string | null): string[] {
+  if (!storedJson) return [];
+  try {
+    const parsed: unknown = JSON.parse(storedJson);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.reduce<string[]>((accents, item) => addSavedAccent(accents, typeof item === 'string' ? item : null), []);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The list with `hex` added at the end (newest last). Offered swatches,
+ * duplicates and invalid colours are left out; past SAVED_ACCENTS_MAX the
+ * oldest goes. Returns the same array when nothing changes.
+ */
+export function addSavedAccent(savedAccents: readonly string[], hex: string | null): string[] {
+  const normalizedHex = normalizeHexColor(hex);
+  if (!normalizedHex || isPresetAccent(normalizedHex) || savedAccents.includes(normalizedHex)) return savedAccents as string[];
+  return [...savedAccents, normalizedHex].slice(-SAVED_ACCENTS_MAX);
+}
+
+/** The list without `hex`. */
+export function removeSavedAccent(savedAccents: readonly string[], hex: string): string[] {
+  const normalizedHex = normalizeHexColor(hex);
+  return savedAccents.filter((savedHex) => savedHex !== normalizedHex);
+}
+
 /** Every colour the app uses. */
 export interface ThemeColors {
   /** App background. */

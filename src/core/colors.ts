@@ -72,3 +72,17 @@ export function hexToHsv(hexColor: string): HsvColor {
   }
   return { hue: (hue + 360) % 360, saturation: max === 0 ? 0 : delta / max, value: max };
 }
+
+/**
+ * Blends two colours: `amount` 0 gives `baseHex`, 1 gives `overlayHex`.
+ * Used for accent-tinted surfaces (the lyrics card). Invalid input returns `baseHex`.
+ */
+export function mixHexColors(baseHex: string, overlayHex: string, amount: number): string {
+  const base = normalizeHexColor(baseHex);
+  const overlay = normalizeHexColor(overlayHex);
+  if (!base || !overlay) return baseHex;
+  const ratio = Math.min(Math.max(amount, 0), 1);
+  const channel = (hex: string, offset: number) => parseInt(hex.slice(offset, offset + 2), 16);
+  const mixed = [1, 3, 5].map((offset) => Math.round(channel(base, offset) + (channel(overlay, offset) - channel(base, offset)) * ratio));
+  return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
