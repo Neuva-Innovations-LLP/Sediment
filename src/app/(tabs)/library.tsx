@@ -6,7 +6,9 @@
  * - Playlists: the user's own, as a grid of covers, plus "New playlist"
  *   (which opens the new playlist with its "Add songs" picker, listing every
  *   song and recording already in the app).
- * - Songs: every idea that has a title and a recording, A to Z, with Shuffle.
+ * - Songs: every idea that has a title and a recording, A to Z, with Shuffle,
+ *   shown SONGS_PER_PAGE at a time with page buttons under the list (Play and
+ *   Shuffle still take every song).
  *   Untitled hums stay in the Sink; giving an idea a title adds it here.
  *   "Add audio files" brings in songs from the phone's storage (the same
  *   import as Settings: tags give the title, key and tempo).
@@ -21,6 +23,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { isSameRecording } from '@/engines/music-queue';
+import { getPageCount, getPageItems, SONGS_PER_PAGE } from '@/engines/pagination';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
 import { loadLibraryAsync, loadStationTracksAsync, STATIONS, type Station } from '@/services/music-library';
@@ -29,9 +32,10 @@ import { createPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playli
 import { AppButton } from '@/ui/components/app-button';
 import { CoverArt } from '@/ui/components/cover-art';
 import { NamePrompt } from '@/ui/components/name-prompt';
+import { SupportBadge } from '@/ui/components/support-badge';
 import { TrackRow } from '@/ui/components/track-row';
 import { Icon } from '@/ui/icons';
-import { COLORS, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 /** Station covers are seeded by name so each always looks the same. */
 const STATION_COVER_SIZE = 148;
@@ -45,6 +49,7 @@ export default function LibraryScreen() {
   const { data: library, reloadAsync } = useFocusData(loadAsync);
   const [isNamingPlaylist, setIsNamingPlaylist] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [songPage, setSongPage] = useState(0);
 
   const gridCoverSize = (windowWidth - SPACING.lg * 2 - SPACING.md) / 2;
 
@@ -82,6 +87,10 @@ export default function LibraryScreen() {
 
   const songs = library?.songs ?? [];
   const playlists = library?.playlists ?? [];
+  const pageCount = getPageCount(songs.length, SONGS_PER_PAGE);
+  // getPageItems keeps the page inside the list if it shrank while a later page was open.
+  const { pageItems: pageSongs, firstIndex: firstSongIndex } = getPageItems(songs, songPage, SONGS_PER_PAGE);
+  const shownPage = firstSongIndex / SONGS_PER_PAGE;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -92,6 +101,7 @@ export default function LibraryScreen() {
             <Icon name="plus" size={26} />
           </Pressable>
         </View>
+        <SupportBadge place="library" style={styles.badge} />
 
         <Text style={[TYPE.sectionTitle, styles.sectionTitle]}>Stations</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stationRow}>
@@ -169,7 +179,7 @@ export default function LibraryScreen() {
               <AppButton label="Shuffle" icon="shuffle" style={styles.flexButton} onPress={() => player.playTracks(songs, 0, 'Songs', { shuffle: true })} />
             </View>
             <View style={styles.songList}>
-              {songs.map((song, songIndex) => (
+              {pageSongs.map((song, pageIndex) => (
                 <TrackRow
                   key={song.trackId}
                   title={song.title}
@@ -179,11 +189,20 @@ export default function LibraryScreen() {
                   musicalKey={song.musicalKey}
                   tempoBpm={song.tempoBpm}
                   isCurrent={isSameRecording(currentTrack, song)}
-                  onPress={() => player.playTracks(songs, songIndex, 'Songs')}
+                  onPress={() => player.playTracks(songs, firstSongIndex + pageIndex, 'Songs')}
                   onLongPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: song.fragmentId } })}
                 />
               ))}
             </View>
+            {pageCount > 1 && (
+              <View style={styles.pager} accessibilityLabel={`Page ${shownPage + 1} of ${pageCount}`}>
+                <PageButton label="Previous" icon="chevron-left" isDisabled={shownPage === 0} onPress={() => setSongPage(shownPage - 1)} />
+                <Text style={styles.pageText}>
+                  {firstSongIndex + 1}–{firstSongIndex + pageSongs.length} of {songs.length}
+                </Text>
+                <PageButton label="Next" icon="chevron-right" isDisabled={shownPage >= pageCount - 1} onPress={() => setSongPage(shownPage + 1)} isTrailing />
+              </View>
+            )}
             <Text style={styles.footnote}>Long-press a song to open its page.</Text>
           </>
         )}
@@ -198,6 +217,37 @@ export default function LibraryScreen() {
         onClose={() => setIsNamingPlaylist(false)}
       />
     </SafeAreaView>
+  );
+}
+
+/** "‹ Previous" / "Next ›" under the song list. */
+function PageButton({
+  label,
+  icon,
+  isDisabled,
+  onPress,
+  isTrailing = false,
+}: {
+  label: string;
+  icon: 'chevron-left' | 'chevron-right';
+  isDisabled: boolean;
+  onPress: () => void;
+  isTrailing?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label} page`}
+      accessibilityState={{ disabled: isDisabled }}
+      disabled={isDisabled}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.pageButton, (pressed || isDisabled) && styles.pageButtonDim]}
+    >
+      {!isTrailing && <Icon name={icon} size={18} color={COLORS.textPrimary} />}
+      <Text style={styles.pageButtonText}>{label}</Text>
+      {isTrailing && <Icon name={icon} size={18} color={COLORS.textPrimary} />}
+    </Pressable>
   );
 }
 
@@ -242,4 +292,10 @@ const styles = StyleSheet.create({
   songList: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border, paddingTop: SPACING.xs },
   emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
   footnote: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, marginTop: SPACING.md },
+  badge: { marginTop: SPACING.xs },
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.md },
+  pageButton: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: RADIUS.pill, backgroundColor: COLORS.surface },
+  pageButtonDim: { opacity: 0.4 },
+  pageButtonText: { color: COLORS.textPrimary, fontSize: FONT_SIZE.caption + 1, fontWeight: '600' },
+  pageText: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1, fontFamily: FONT_FAMILY.mono },
 });

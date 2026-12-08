@@ -1033,3 +1033,22 @@ Entry 024's work was committed first (`b84bc5c`) so this entry stands on its own
 
 **Next**
 - Build the 0.1.1 APK with the `preview` profile and device-test the list above and Entry 029's list.
+
+## 2026-12-08 · Entry 031 · 0.1.1 fixes: video names, the player's gradient, support badges, songs in pages
+
+Still version 0.1.1 (the owner asked for these in the same version).
+
+**Done**
+- **"msf:1000454829" names.** On Android some pickers return a document id instead of the file's name, and `attachVideosAsync` used it as the video's label, so "Add songs" listed videos as "▶ msf:1000454829". New `isDocumentIdName` in `core/audio-files.ts` (an `msf:`/`video:`/`document:`… id, or six or more digits). `getLabelFromFileName` returns null for one, and `rowToTake` drops such stored labels, so existing videos show their default name "Video" everywhere without a migration.
+- **The player's gradient.** Correction to Entry 029: the owner meant a gradient over the background video, not a fade to black on the full-screen switch. The blackout animation is removed (the switch is immediate again). `BackgroundVideo` takes `scrimTop`, the title's measured window position. The scrim is a light shade at the top for the top bar, clear down to 40 px above the title, then fades to the theme's background colour, 85% at 120 px below the title and solid from 230 px. Full screen still only darkens the bottom.
+  - The "lyrics" seen behind the controls in the owner's screenshot were text inside the video itself; the gradient now covers them.
+- **Support badges.** `ui/components/support-badge.tsx`: a small "Enjoying Sediment? Buy us a coffee" pill with ✕, under the Library title, above the Tools footnote and at the end of the player. `engines/support-badge.ts` decides when: never on the first day, then after being closed or tapped a place stays quiet for 5 (Library), 7 (Tools) or 9 (player) days. The places differ so it doesn't appear everywhere at once. Times are kept in the kv-store (`services/support-badge-preference.ts`).
+- **Songs in pages.** `engines/pagination.ts` (`SONGS_PER_PAGE` 25, `getPageCount`, `clampPage`, `getPageItems`). The Library shows one page with Previous / "26–50 of 80" / Next under it. Play and Shuffle and tapping a song still queue every song (the index is offset by the page start). A `chevron-left` icon was added.
+- Tests for the pagination, the badge timing and the document-id names (317 passing).
+
+**Not verified on a phone yet**
+- How the gradient sits on different screen sizes, and on light themes.
+- That the badge's first-day delay starts on the first launch after updating.
+
+**Next**
+- Build the 0.1.1 APK and device-test this and Entry 030's list.

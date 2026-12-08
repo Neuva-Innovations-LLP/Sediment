@@ -116,8 +116,20 @@ export function getVideoFileExtension(fileName: string, mimeType?: string | null
   return (mimeType && VIDEO_MIME_EXTENSIONS[mimeType.toLowerCase()]) ?? 'mp4';
 }
 
-/** File name without its extension, trimmed to a label length: "Vocals FINAL.wav" → "Vocals FINAL". */
+/**
+ * True for a "name" that is really an Android document id, such as
+ * "msf:1000454829", "video:42", "primary:Movies" or "1000454829" (six or more digits). Some
+ * pickers hand these back instead of the file's name; they mean nothing to
+ * a person, so they are never shown as a label.
+ */
+export function isDocumentIdName(name: string): boolean {
+  const trimmed = name.trim();
+  return /^\d{6,}$/.test(trimmed) || /^(msf|document|video|audio|image|raw|primary|media|content):\S*$/i.test(trimmed);
+}
+
+/** File name without its extension, trimmed to a label length: "Vocals FINAL.wav" → "Vocals FINAL". Null for a document id ("msf:123"). */
 export function getLabelFromFileName(fileName: string, maxLength: number = 60): string | null {
+  if (isDocumentIdName(fileName)) return null;
   const label = fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, maxLength);
   return label || null;
 }

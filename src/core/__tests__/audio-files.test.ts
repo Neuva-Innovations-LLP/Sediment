@@ -5,7 +5,9 @@
 import {
   getAudioFileExtension,
   getFileNameFromPath,
+  getLabelFromFileName,
   getOriginalAudioFileName,
+  isDocumentIdName,
   isOriginalAudioFileName,
   normalizeFileTimestamp,
 } from '@/core/audio-files';
@@ -62,5 +64,21 @@ describe('normalizeFileTimestamp', () => {
 
   it('clamps future dates to now', () => {
     expect(normalizeFileTimestamp(NOW_MS + 1_000_000, NOW_MS)).toBe(NOW_MS);
+  });
+});
+
+describe('document id names', () => {
+  it('spots Android document ids and leaves real names alone', () => {
+    expect(isDocumentIdName('msf:1000454829')).toBe(true);
+    expect(isDocumentIdName('video:42')).toBe(true);
+    expect(isDocumentIdName('1000454829')).toBe(true);
+    expect(isDocumentIdName('Vocals FINAL.wav')).toBe(false);
+    expect(isDocumentIdName('1999')).toBe(false);
+    expect(isDocumentIdName('Audio: intro')).toBe(false);
+  });
+
+  it('gives no label for a document id', () => {
+    expect(getLabelFromFileName('msf:1000454829')).toBeNull();
+    expect(getLabelFromFileName('Live at home.mp4')).toBe('Live at home');
   });
 });

@@ -15,7 +15,7 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 
 | Version | What changed | Git tag |
 |---|---|---|
-| **0.1.1** (current) | A new app icon and recording screen, fields that stay above the keyboard, text boxes that scroll past a maximum height, add songs to playlists from inside the app, lyrics from a file, Bars and Blocks covers, a support link, video off by default, fade-to-black full screen, one replacing backup, and fixes for the notification play button and the Android library folder | `v0.1.1` |
+| **0.1.1** (current) | A new app icon and recording screen, fields that stay above the keyboard, text boxes that scroll past a maximum height, add songs to playlists from inside the app, lyrics from a file, Bars and Blocks covers, a support link and occasional support badges, songs in pages, video off by default that fades into the background under the controls, one replacing backup, and fixes for the notification play button and the Android library folder | `v0.1.1` |
 | 0.1.0 | The first shared APK | `v0.1.0` |
 
 Each version has its own notes: [0.1.1](docs/releases/v0.1.1.md) · [0.1.0](docs/releases/v0.1.0.md). APKs are shared outside git (see [Apks/README.md](Apks/README.md)).
@@ -52,7 +52,7 @@ If Sediment helps your music, you can [buy the team a coffee](https://buymeacoff
 - **Add audio files** from the phone straight from the Library.
 - **Stations**: Workbench, Last 3 days, and Sink radio (old ideas, one at a time).
 - **Playlists** mix songs, takes and videos into a running order: a set list, a demo order, an EP. **Add songs** picks from everything already in the app (songs, untitled recordings, takes, videos), with search.
-- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. A song's attached video can play silently behind it, in time with the music (off until you turn it on; the choice is remembered). Pull it down and the player fades through black into the full-screen video, with just the position bar and play/pause. Playback continues with the screen off, with lock-screen and notification controls (previous, play/pause, next).
+- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. A song's attached video can play silently behind it, in time with the music (off until you turn it on; the choice is remembered). From the title down, it fades into the background colour so the controls stay readable. Pull it down for the full-screen video, with just the position bar and play/pause. Playback continues with the screen off, with lock-screen and notification controls (previous, play/pause, next).
 - Everything updates live: edit a title, lyrics or a playlist and every open screen, the mini-player and Now Playing change straight away.
 - Play, pause, skips and seeks fade briefly instead of cutting, and the sleep timer fades out.
 - **Covers**: a file's own artwork is shown when it has one. Otherwise each song gets a generated cover coloured by its key and shaped by its tempo, with one touch of the accent colour: Layers of sediment, Rings, Bars (a waveform) or Blocks (geometric tiles).

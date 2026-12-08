@@ -17,6 +17,7 @@ import type {
   Take,
   TakeKind,
 } from '@/core/types';
+import { isDocumentIdName } from '@/core/audio-files';
 
 /** Raw row of the `fragments` table, exactly as SQLite returns it. */
 export interface FragmentRow {
@@ -160,7 +161,8 @@ export function rowToTake(row: TakeRow): Take {
     audioPath: row.audio_path,
     durationMs: row.duration_ms,
     createdAt: row.created_at,
-    label: row.label,
+    // Videos picked before 0.1.1 could be labelled with a document id ("msf:1000454829"); show the default name instead.
+    label: row.label !== null && isDocumentIdName(row.label) ? null : row.label,
     kind: (row.kind ?? 'take') as TakeKind,
   };
 }

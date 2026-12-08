@@ -15,6 +15,7 @@ import { router, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SupportBadge } from '@/ui/components/support-badge';
 import { Icon, type IconName } from '@/ui/icons';
 import { COLORS, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
@@ -57,6 +58,7 @@ export default function ToolsScreen() {
             <Icon name="chevron-right" size={20} color={COLORS.textMuted} />
           </Pressable>
         ))}
+        <SupportBadge place="tools" style={styles.badge} />
         <Text style={styles.footnote}>On each song’s page: speed, pitch, A–B loop, and a click at the song’s tempo.</Text>
       </ScrollView>
     </SafeAreaView>
@@ -73,5 +75,6 @@ const styles = StyleSheet.create({
   toolText: { flex: 1, gap: 2 },
   toolTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, fontWeight: '700' },
   toolDescription: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1, lineHeight: 18 },
+  badge: { marginTop: SPACING.sm },
   footnote: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption + 1, lineHeight: 18, marginTop: SPACING.sm },
 });

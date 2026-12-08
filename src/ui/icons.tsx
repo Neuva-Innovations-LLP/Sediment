@@ -25,6 +25,7 @@ export type IconName =
   | 'tools'
   | 'settings'
   | 'chevron-down'
+  | 'chevron-left'
   | 'chevron-right'
   | 'plus'
   | 'queue'
@@ -149,6 +150,8 @@ function renderShape(name: IconName, color: string, stroke: object) {
       );
     case 'chevron-down':
       return <Path d="m6 9 6 6 6-6" {...stroke} />;
+    case 'chevron-left':
+      return <Path d="m15 6-6 6 6 6" {...stroke} />;
     case 'chevron-right':
       return <Path d="m9 6 6 6-6 6" {...stroke} />;
     case 'plus':
