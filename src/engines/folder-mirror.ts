@@ -72,3 +72,34 @@ export function forgetMissingFolders(record: Readonly<MirrorRecord>, existingTop
   }
   return keptRecord;
 }
+
+/**
+ * The name of a file or folder, read from its URI. Plain file:// URIs end in
+ * the name. Android document URIs end in an encoded document id that usually
+ * holds the whole path ("primary%3AMusic%2FSediment%20library" →
+ * "Sediment library"); the last part after "/" (or after ":" for a top-level
+ * folder) is the name. Some providers (Google Drive) use opaque ids instead,
+ * which is why the folder code prefers the display names the system reports
+ * and uses this only when those aren't available.
+ */
+export function getNameFromEntryUri(uri: string): string {
+  const lastSegment = uri.replace(/\/+$/, '').split('/').pop() ?? '';
+  let decoded = lastSegment;
+  try {
+    decoded = decodeURIComponent(lastSegment);
+  } catch {
+    // Not valid percent-encoding: use it as it is.
+  }
+  const afterSlash = decoded.split('/').pop() ?? decoded;
+  return afterSlash.includes(':') && !decoded.includes('/') ? (afterSlash.split(':').pop() ?? afterSlash) : afterSlash;
+}
+
+/**
+ * Pairs a folder's entries with the display names the system lists for it,
+ * when both lists line up (same length); otherwise reads each name from its
+ * URI. Returns one name per entry, in order.
+ */
+export function pairEntryNames(entryUris: readonly string[], displayNames: readonly string[] | null): string[] {
+  if (displayNames && displayNames.length === entryUris.length) return [...displayNames];
+  return entryUris.map(getNameFromEntryUri);
+}

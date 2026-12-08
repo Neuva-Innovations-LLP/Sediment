@@ -185,8 +185,31 @@ function fadeVolumeAsync(toVolume: number, durationMs: number): Promise<boolean>
 // Lock-screen notification
 // ---------------------------------------------------------------------------
 
+/**
+ * True once the buttons are turned on for the notification now showing.
+ * Android forgets every button when the notification is hidden (stop, or
+ * swiped away), so they are turned on again with the next show; without
+ * this the notification came back with no play button.
+ */
+let areNotificationControlsOn = false;
+
+/** The buttons the notification shows: previous, play / pause, next, and seeking on the bar. */
+async function enableNotificationControlsAsync(): Promise<void> {
+  await Promise.all([
+    PlaybackNotificationManager.enableControl('play', true),
+    PlaybackNotificationManager.enableControl('pause', true),
+    PlaybackNotificationManager.enableControl('nextTrack', true),
+    PlaybackNotificationManager.enableControl('previousTrack', true),
+    PlaybackNotificationManager.enableControl('seekTo', true),
+    PlaybackNotificationManager.enableControl('skipForward', false),
+    PlaybackNotificationManager.enableControl('skipBackward', false),
+  ]);
+}
+
 /** Shows or updates the notification. Never throws (Expo Go and old builds lack it). */
 function showNotification(track: MusicTrack, contextLabel: string | null, isPlaying: boolean, elapsedSeconds: number): void {
+  const needsControls = !areNotificationControlsOn;
+  areNotificationControlsOn = true;
   PlaybackNotificationManager.show({
     title: track.title,
     artist: track.artist ?? track.subtitle ?? 'Sediment',
@@ -195,10 +218,16 @@ function showNotification(track: MusicTrack, contextLabel: string | null, isPlay
     elapsedTime: elapsedSeconds,
     state: isPlaying ? 'playing' : 'paused',
     skipInterval: NOTIFICATION_SKIP_SECONDS,
-  }).catch((caughtError: unknown) => console.warn('[music] notification failed:', caughtError));
+  })
+    .then(() => (needsControls ? enableNotificationControlsAsync() : undefined))
+    .catch((caughtError: unknown) => {
+      areNotificationControlsOn = false;
+      console.warn('[music] notification failed:', caughtError);
+    });
 }
 
 function hideNotification(): void {
+  areNotificationControlsOn = false;
   PlaybackNotificationManager.hide().catch(() => undefined);
 }
 
@@ -515,13 +544,6 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       PlaybackNotificationManager.addEventListener('playbackNotificationStop', () => remote.current.stop()),
       PlaybackNotificationManager.addEventListener('playbackNotificationDismissed', () => remote.current.stop()),
     ];
-    void Promise.all([
-      PlaybackNotificationManager.enableControl('nextTrack', true),
-      PlaybackNotificationManager.enableControl('previousTrack', true),
-      PlaybackNotificationManager.enableControl('seekTo', true),
-      PlaybackNotificationManager.enableControl('skipForward', false),
-      PlaybackNotificationManager.enableControl('skipBackward', false),
-    ]).catch(() => undefined);
     return () => {
       for (const subscription of subscriptions) subscription?.remove();
       hideNotification();

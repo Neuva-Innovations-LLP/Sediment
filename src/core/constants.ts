@@ -82,3 +82,6 @@ export const BACKUP_FORMAT_VERSION = 4; // v2 (Entry 011): adds takes. v3 (Entry
 /* A fragment's audio file is "original.<ext>": see core/audio-files.ts. */
 /** File name used for a fragment's text inside backups. */
 export const LYRIC_FILE_NAME = 'lyric.md';
+
+/** Where people can support Sediment's development (Buy Me a Coffee). Opened in the phone's browser; the app itself stays offline. */
+export const SUPPORT_PAGE_URL = 'https://buymeacoffee.com/neuvainnovations';

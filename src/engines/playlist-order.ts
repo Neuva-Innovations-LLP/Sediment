@@ -86,3 +86,72 @@ export function getNextEntryIndex(currentIndex: number, entryCount: number, isLo
   if (currentIndex + 1 < entryCount) return currentIndex + 1;
   return isLooping && entryCount > 0 ? 0 : null;
 }
+
+/** Something already in the app that can be added to a playlist. */
+export interface AddableRecording {
+  /** Unique in the list: the idea id, or "<ideaId>:<takeId>". */
+  key: string;
+  fragmentId: string;
+  /** Null for the idea's main recording. */
+  takeId: string | null;
+  /** The idea's title, or "Untitled idea". */
+  title: string;
+  /** The take's name ("Take 2" when it has none), or null for the main recording. */
+  detail: string | null;
+  isVideo: boolean;
+  /** True for ideas with a title: they are the Library's songs. */
+  isSong: boolean;
+  durationMs: number | null;
+  musicalKey: string | null;
+  tempoBpm: number | null;
+}
+
+/**
+ * Every recording, take, stem and video in the app, for "Add songs" in a
+ * playlist: songs (titled ideas) A to Z first, then untitled recordings
+ * newest first, each idea followed by its takes in the order they were made.
+ * Released ideas and ideas without any audio are left out.
+ */
+export function buildAddableRecordings(fragments: readonly Fragment[], takes: readonly Take[]): AddableRecording[] {
+  const takesByFragmentId = new Map<string, Take[]>();
+  for (const take of [...takes].sort((first, second) => first.createdAt - second.createdAt)) {
+    const fragmentTakes = takesByFragmentId.get(take.fragmentId) ?? [];
+    fragmentTakes.push(take);
+    takesByFragmentId.set(take.fragmentId, fragmentTakes);
+  }
+  const hasTitle = (fragment: Fragment) => fragment.title !== null && fragment.title.trim() !== '';
+  const ordered = fragments
+    .filter((fragment) => fragment.state !== 'released' && (fragment.audioPath !== null || takesByFragmentId.has(fragment.id)))
+    .sort((first, second) => {
+      if (hasTitle(first) !== hasTitle(second)) return hasTitle(first) ? -1 : 1;
+      if (hasTitle(first)) return (first.title ?? '').localeCompare(second.title ?? '', undefined, { sensitivity: 'base' });
+      return second.createdAt - first.createdAt;
+    });
+
+  const recordings: AddableRecording[] = [];
+  for (const fragment of ordered) {
+    const shared = {
+      fragmentId: fragment.id,
+      title: hasTitle(fragment) ? (fragment.title as string) : 'Untitled idea',
+      isSong: hasTitle(fragment),
+      musicalKey: fragment.musicalKey,
+      tempoBpm: fragment.tempoBpm,
+    };
+    if (fragment.audioPath) {
+      recordings.push({ ...shared, key: fragment.id, takeId: null, detail: null, isVideo: false, durationMs: fragment.durationMs });
+    }
+    let takeNumber = 1;
+    for (const take of takesByFragmentId.get(fragment.id) ?? []) {
+      if (take.kind === 'take') takeNumber += 1;
+      recordings.push({
+        ...shared,
+        key: `${fragment.id}:${take.id}`,
+        takeId: take.id,
+        detail: take.label ?? (take.kind === 'video' ? 'Video' : take.kind === 'stem' ? 'Stem' : `Take ${takeNumber}`),
+        isVideo: take.kind === 'video',
+        durationMs: take.durationMs,
+      });
+    }
+  }
+  return recordings;
+}

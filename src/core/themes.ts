@@ -36,14 +36,14 @@ export const THEME_NAMES: Record<ThemeId, string> = {
   plum: 'Plum',
 };
 
-/** How generated covers are drawn: waved layers of sediment, or rings like ripples from a drop. */
-export const COVER_STYLES = ['layers', 'rings'] as const;
+/** How generated covers are drawn: waved layers of sediment, rings like ripples from a drop, a waveform of bars, or geometric blocks. */
+export const COVER_STYLES = ['layers', 'rings', 'bars', 'blocks'] as const;
 
 /** A cover style id. */
 export type CoverStyle = (typeof COVER_STYLES)[number];
 
 /** Display names. */
-export const COVER_STYLE_NAMES: Record<CoverStyle, string> = { layers: 'Layers', rings: 'Rings' };
+export const COVER_STYLE_NAMES: Record<CoverStyle, string> = { layers: 'Layers', rings: 'Rings', bars: 'Bars', blocks: 'Blocks' };
 
 /** What the user picked. A null accent means the theme's own. */
 export interface ThemePreference {

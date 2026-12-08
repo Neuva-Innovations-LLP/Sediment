@@ -7,7 +7,9 @@
  * Drive / Syncthing folder: their sync app moves it, Sediment never touches the
  * network), or to the system share sheet when no folder is set. The same
  * folder also holds the always-current library copy
- * (library-folder-service.ts).
+ * (library-folder-service.ts). In the folder there is one backup,
+ * "Sediment backup.zip": each new backup replaces it, and dated backups left
+ * by earlier versions are removed once the new one is saved.
  *
  * Restore MERGES: ideas, takes and playlists already on the phone (same id) are kept as
  * they are, only missing ones are added. Nothing on the phone is ever overwritten.
@@ -41,7 +43,8 @@ import { getAllTakesAsync, getTakeAsync, insertTakeAsync } from '@/data/take-rep
 import { getSettingsAsync, setSettingAsync } from '@/data/settings-repository';
 
 import { readAudioBytesAsync, writeAudioBytesAsync } from './audio-storage';
-import { createBackupFileName, packBackup, unpackBackup, type BackupContents } from './backup-format';
+import { createBackupFileName, FOLDER_BACKUP_FILE_NAME, isDatedBackupFileName, packBackup, unpackBackup, type BackupContents } from './backup-format';
+import { FolderTree } from './folder-tree';
 
 /** Where an export ended up. */
 export type ExportResult = { destination: 'folder'; fileName: string } | { destination: 'share_sheet'; fileName: string };
@@ -85,18 +88,21 @@ export async function exportBackupAsync(database: SQLiteDatabase): Promise<Expor
     appVersion: Constants.expoConfig?.version ?? 'unknown',
     exportedAt,
   });
-  const fileName = createBackupFileName(exportedAt);
-
   const settings = await getSettingsAsync(database);
   let exportResult: ExportResult;
   if (settings.backupFolderUri) {
-    // Write straight into the user's chosen folder.
-    const backupFile = new Directory(settings.backupFolderUri).createFile(fileName, 'application/zip');
-    // write() is asynchronous: wait, so the backup is complete before it's reported as saved.
-    await backupFile.write(zipBytes);
-    exportResult = { destination: 'folder', fileName };
+    // Write straight into the user's chosen folder, replacing the last backup.
+    const folders = new FolderTree(new Directory(settings.backupFolderUri));
+    // replaceFile waits for the write, so the backup is complete before it's reported as saved.
+    await folders.replaceFile(folders.rootFolder, FOLDER_BACKUP_FILE_NAME, 'application/zip', zipBytes);
+    // Dated backups from earlier versions: the new one has everything they had.
+    for (const child of [...folders.listChildren(folders.rootFolder)]) {
+      if (child instanceof File && isDatedBackupFileName(folders.nameOf(child))) folders.deleteChild(folders.rootFolder, child);
+    }
+    exportResult = { destination: 'folder', fileName: FOLDER_BACKUP_FILE_NAME };
   } else {
-    // No folder chosen: write to cache and let the user pick where it goes.
+    // No folder chosen: write to cache and let the user pick where it goes (dated, so saved copies stay apart).
+    const fileName = createBackupFileName(exportedAt);
     const cacheFile = new File(Paths.cache, fileName);
     cacheFile.create({ overwrite: true });
     await cacheFile.write(zipBytes);

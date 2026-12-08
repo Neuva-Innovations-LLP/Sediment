@@ -21,6 +21,12 @@
  * but draws concentric rings around an off-centre point, like the ripples a
  * drop leaves on water: more, tighter rings for faster songs, light at the
  * centre, darker outwards, with one ring in the accent colour.
+ *
+ * Two more styles leave the sediment idea for something graphic, with the
+ * same key colours and tempo rules: "bars" (getBarsCoverDesign), a waveform
+ * of rounded bars on a dark ground, and "blocks" (getBlocksCoverDesign), a
+ * grid of tiles with quarter discs, half discs, discs and triangles like a
+ * geometric poster.
  */
 
 import { parseMusicalKey, KEY_ROOTS } from './musical-details';
@@ -258,4 +264,128 @@ export function getRingsCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput):
     accentRadius: rings[accentIndex]?.radius ?? rings[0].radius / 2,
     accentStrokeWidth: 1.4,
   };
+}
+
+/** A shape on a 100 × 100 canvas, for the "bars" and "blocks" styles. */
+export type CoverShape =
+  | { kind: 'rect'; x: number; y: number; width: number; height: number; cornerRadius: number; color: string }
+  | { kind: 'circle'; cx: number; cy: number; r: number; color: string }
+  | { kind: 'path'; d: string; color: string };
+
+/** A cover drawn as plain shapes. The shape at `accentIndex` is filled with the app's accent colour. */
+export interface ShapesCoverDesign {
+  backgroundColor: string;
+  shapes: CoverShape[];
+  accentIndex: number;
+}
+
+/**
+ * The "bars" cover: a waveform of rounded bars across a dark ground, like a
+ * recording seen from above. Faster songs get more, thinner, busier bars;
+ * slow songs fewer, broader ones that swell and fall smoothly. The bars run
+ * from the key's hue in the lows to lighter tints in the highs, and the
+ * tallest bar is drawn in the accent colour.
+ */
+export function getBarsCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput): ShapesCoverDesign {
+  const nextRandom = createSeededSource(`bars:${seed}`);
+  const { baseHue, saturation, lightnessShift } = getCoverPalette(musicalKey, nextRandom);
+  const tempoFactor = tempoBpm ? Math.min(Math.max((tempoBpm - 60) / 120, 0), 1) : 0.35;
+  const barCount = Math.round(11 + tempoFactor * 12);
+  const margin = 10;
+  const slot = (100 - margin * 2) / barCount;
+  const barWidth = slot * 0.62;
+  const centerY = 46 + nextRandom() * 8;
+  // A slow swell across the cover, roughened more for faster songs.
+  const swellCycles = 0.6 + nextRandom() * 0.9;
+  const swellPhase = nextRandom() * Math.PI * 2;
+  const roughness = 0.25 + tempoFactor * 0.55;
+
+  const shapes: CoverShape[] = [];
+  let tallestIndex = 0;
+  let tallestHeight = 0;
+  for (let barIndex = 0; barIndex < barCount; barIndex += 1) {
+    const position = barIndex / Math.max(1, barCount - 1);
+    const swell = 0.55 + 0.45 * Math.sin(2 * Math.PI * swellCycles * position + swellPhase);
+    const height = Math.max(4, (1 - roughness + roughness * nextRandom()) * swell * 70);
+    if (height > tallestHeight) {
+      tallestHeight = height;
+      tallestIndex = barIndex;
+    }
+    shapes.push({
+      kind: 'rect',
+      x: margin + barIndex * slot + (slot - barWidth) / 2,
+      y: centerY - height / 2,
+      width: barWidth,
+      height,
+      cornerRadius: barWidth / 2,
+      color: hslToHex(baseHue + position * 24 - 12, saturation + 10, 46 + position * 26 + lightnessShift),
+    });
+  }
+  return { backgroundColor: hslToHex(baseHue, saturation * 0.5, 13 + lightnessShift / 3), shapes, accentIndex: tallestIndex };
+}
+
+/** Path of a quarter disc of radius `size` with its corner at (x, y), opening towards (dx, dy) (each ±1). */
+function quarterDiscPath(x: number, y: number, size: number, dx: number, dy: number): string {
+  const sweep = dx * dy > 0 ? 1 : 0;
+  return `M ${round(x)} ${round(y)} L ${round(x + dx * size)} ${round(y)} A ${round(size)} ${round(size)} 0 0 ${sweep} ${round(x)} ${round(y + dy * size)} Z`;
+}
+
+/**
+ * The "blocks" cover: a grid of tiles in the key's colours, each holding a
+ * simple shape (a quarter disc in one corner, a half disc on one side, a full
+ * disc or a triangle), like a geometric poster. Slow songs get a 3 × 3 grid
+ * of big, calm shapes; faster songs a 4 × 4 grid. One shape is filled with the
+ * accent colour.
+ */
+export function getBlocksCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput): ShapesCoverDesign {
+  const nextRandom = createSeededSource(`blocks:${seed}`);
+  const { baseHue, saturation, lightnessShift } = getCoverPalette(musicalKey, nextRandom);
+  const gridSize = tempoBpm !== null && tempoBpm !== undefined && tempoBpm >= 110 ? 4 : 3;
+  const cell = 100 / gridSize;
+  // Four tones of the key: light, mid, deep and a complementary hint.
+  const tones = [
+    hslToHex(baseHue, saturation * 0.7, 82 + lightnessShift / 2),
+    hslToHex(baseHue + 8, saturation + 8, 58 + lightnessShift),
+    hslToHex(baseHue - 10, saturation + 4, 30 + lightnessShift),
+    hslToHex(baseHue + 180, saturation * 0.6, 62 + lightnessShift / 2),
+  ];
+  const pickTone = (avoid: string) => {
+    let tone = tones[Math.floor(nextRandom() * tones.length)];
+    if (tone === avoid) tone = tones[(tones.indexOf(tone) + 1) % tones.length];
+    return tone;
+  };
+
+  const shapes: CoverShape[] = [];
+  const figureIndexes: number[] = [];
+  for (let row = 0; row < gridSize; row += 1) {
+    for (let column = 0; column < gridSize; column += 1) {
+      const x = column * cell;
+      const y = row * cell;
+      const tileColor = pickTone('');
+      shapes.push({ kind: 'rect', x, y, width: cell + 0.3, height: cell + 0.3, cornerRadius: 0, color: tileColor });
+      const figureColor = pickTone(tileColor);
+      const figure = Math.floor(nextRandom() * 5);
+      const corner = Math.floor(nextRandom() * 4);
+      const dx = corner % 2 === 0 ? 1 : -1;
+      const dy = corner < 2 ? 1 : -1;
+      const cornerX = dx > 0 ? x : x + cell;
+      const cornerY = dy > 0 ? y : y + cell;
+      if (figure === 0 || figure === 1) {
+        shapes.push({ kind: 'path', d: quarterDiscPath(cornerX, cornerY, cell, dx, dy), color: figureColor });
+      } else if (figure === 2) {
+        shapes.push({ kind: 'circle', cx: x + cell / 2, cy: y + cell / 2, r: cell * 0.38, color: figureColor });
+      } else if (figure === 3) {
+        // Half disc standing on one side of the tile.
+        const isVertical = corner % 2 === 0;
+        const d = isVertical
+          ? `M ${round(x)} ${round(y + cell)} A ${round(cell / 2)} ${round(cell / 2)} 0 0 1 ${round(x + cell)} ${round(y + cell)} Z`
+          : `M ${round(x)} ${round(y)} A ${round(cell / 2)} ${round(cell / 2)} 0 0 1 ${round(x)} ${round(y + cell)} Z`;
+        shapes.push({ kind: 'path', d, color: figureColor });
+      } else {
+        shapes.push({ kind: 'path', d: `M ${round(cornerX)} ${round(cornerY)} L ${round(cornerX + dx * cell)} ${round(cornerY)} L ${round(cornerX)} ${round(cornerY + dy * cell)} Z`, color: figureColor });
+      }
+      figureIndexes.push(shapes.length - 1);
+    }
+  }
+  return { backgroundColor: tones[0], shapes, accentIndex: figureIndexes[Math.floor(nextRandom() * figureIndexes.length)] };
 }

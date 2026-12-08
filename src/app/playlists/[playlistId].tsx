@@ -4,7 +4,9 @@
  * One playlist, laid out like an album page: big cover, name, count and
  * length, Play and Shuffle, then the running order. Audio items play through
  * the shared music player (the mini-player takes over), and video items open
- * full screen. "Edit" shows rename, reorder, remove and delete.
+ * full screen. "Add songs" picks from everything already in the app (songs,
+ * untitled recordings, takes and videos). "Edit" shows rename, reorder,
+ * remove and delete.
  */
 
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -20,6 +22,7 @@ import { moveItemInOrder, type PlaylistEntry } from '@/engines/playlist-order';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
 import { cleanPlaylistName, loadPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playlist-service';
+import { AddSongsSheet } from '@/ui/components/add-songs-sheet';
 import { AppButton } from '@/ui/components/app-button';
 import { CoverArt } from '@/ui/components/cover-art';
 import { NamePrompt } from '@/ui/components/name-prompt';
@@ -35,13 +38,15 @@ export default function PlaylistScreen() {
   const database = useSQLiteContext();
   const player = useMusicPlayer();
   const { track: currentTrack } = useCurrentTrack();
-  const { playlistId } = useLocalSearchParams<{ playlistId: string }>();
+  // addSongs=1: just created from the Library, so the song picker opens straight away.
+  const { playlistId, addSongs } = useLocalSearchParams<{ playlistId: string; addSongs?: string }>();
   const loadAsync = useCallback(() => loadPlaylistAsync(database, playlistId), [database, playlistId]);
   const { data, isLoading, reloadAsync } = useFocusData(loadAsync);
 
   const [isEditing, setIsEditing] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [openVideo, setOpenVideo] = useState<PlaylistEntry | null>(null);
+  const [isAddingSongs, setIsAddingSongs] = useState(addSongs === '1');
 
   if (isLoading) return <View style={styles.screen} />;
   if (!data) {
@@ -134,8 +139,21 @@ export default function PlaylistScreen() {
           )
         )}
 
+        {!isEditing && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setIsAddingSongs(true)}
+            style={({ pressed }) => [styles.addSongs, pressed && styles.dimmed]}
+          >
+            <View style={styles.addSongsIcon}>
+              <Icon name="plus" size={20} color={COLORS.accent} />
+            </View>
+            <Text style={styles.addSongsText}>Add songs</Text>
+          </Pressable>
+        )}
+
         {entries.length === 0 ? (
-          <Text style={styles.emptyText}>Empty. On any idea’s page, use “Add to playlist” under a recording or video.</Text>
+          <Text style={styles.emptyText}>Empty. Use “Add songs” to pick songs and recordings already in Sediment.</Text>
         ) : (
           <View>
             {entries.map((entry, entryIndex) => (
@@ -173,6 +191,14 @@ export default function PlaylistScreen() {
         maxLength={PLAYLIST_NAME_MAX_LENGTH}
         onConfirm={(name) => void renamePlaylistAsync(database, playlistId, cleanPlaylistName(name)).then(reloadAsync)}
         onClose={() => setIsRenaming(false)}
+      />
+
+      <AddSongsSheet
+        isVisible={isAddingSongs}
+        playlistId={playlistId}
+        playlistName={playlist.name}
+        onClose={() => setIsAddingSongs(false)}
+        onAdded={() => void reloadAsync()}
       />
 
       <Modal visible={openVideo !== null} animationType="slide" onRequestClose={() => setOpenVideo(null)}>
@@ -224,6 +250,9 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: SPACING.sm },
   flexButton: { flex: 1 },
   emptyText: { color: COLORS.textMuted, fontSize: FONT_SIZE.body, lineHeight: 21 },
+  addSongs: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingVertical: SPACING.xs },
+  addSongsIcon: { width: 44, height: 44, borderRadius: RADIUS.sm, backgroundColor: COLORS.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  addSongsText: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600' },
   editControls: { flexDirection: 'row', gap: SPACING.xs },
   editButton: { width: 36, height: 36, borderRadius: RADIUS.sm, backgroundColor: COLORS.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.35 },

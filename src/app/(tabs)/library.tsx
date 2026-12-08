@@ -3,7 +3,9 @@
  *
  * The Library: Sediment as a music player.
  * - Stations: Workbench, Last 3 days and Sink radio (the old Listen screen).
- * - Playlists: the user's own, as a grid of covers, plus "New playlist".
+ * - Playlists: the user's own, as a grid of covers, plus "New playlist"
+ *   (which opens the new playlist with its "Add songs" picker, listing every
+ *   song and recording already in the app).
  * - Songs: every idea that has a title and a recording, A to Z, with Shuffle.
  *   Untitled hums stay in the Sink; giving an idea a title adds it here.
  *   "Add audio files" brings in songs from the phone's storage (the same
@@ -58,7 +60,7 @@ export default function LibraryScreen() {
   const createPlaylist = async (name: string) => {
     const playlist = await createPlaylistAsync(database, name);
     await reloadAsync();
-    router.push({ pathname: '/playlists/[playlistId]', params: { playlistId: playlist.id } });
+    router.push({ pathname: '/playlists/[playlistId]', params: { playlistId: playlist.id, addSongs: '1' } });
   };
 
   const addAudioFilesAsync = async () => {

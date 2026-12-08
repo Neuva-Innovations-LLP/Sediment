@@ -87,6 +87,14 @@ export function createBackupFileName(exportedAt: number): string {
   );
 }
 
+/** The one backup kept in the user's folder; each backup replaces it. */
+export const FOLDER_BACKUP_FILE_NAME = 'Sediment backup.zip';
+
+/** True for a dated backup name made by createBackupFileName ("sediment-backup-2026-03-14-0930.zip"). */
+export function isDatedBackupFileName(fileName: string): boolean {
+  return fileName.startsWith(`${BACKUP_FORMAT_ID}-`) && /^\d{4}-\d{2}-\d{2}-\d{4}(?: \(\d+\))?\.zip$/.test(fileName.slice(BACKUP_FORMAT_ID.length + 1));
+}
+
 /** Human-readable markdown for a fragment's text, or null if it has none. */
 export function createLyricMarkdown(fragmentRow: FragmentRow): string | null {
   if (!fragmentRow.body) return null;

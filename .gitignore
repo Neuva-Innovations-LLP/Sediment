@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# built apps: shared outside git (GitHub release assets), see Apks/README.md
+*.apk
+*.aab

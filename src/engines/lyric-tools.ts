@@ -112,3 +112,40 @@ export function analyseLyrics(text: string): LyricLine[] {
     return { text: line, syllables: line.trim() ? countLineSyllables(line) : 0, rhymeLetter };
   });
 }
+
+/** Longest lyrics text kept from a file (characters); longer files are cut here. */
+export const LYRICS_FILE_MAX_LENGTH = 20_000;
+
+/** LRC header tags: artist, title, album, author, length, offset, creator, editor and version. */
+const LRC_HEADER_LINE = /^\s*\[(?:ar|ti|al|au|by|length|offset|re|ve|tool|#)\s*:[^\]]*\]\s*$/i;
+/** LRC time tags, at the start of a line ("[01:23.45]") or inside it for each word ("<01:23.45>"). */
+const LRC_TIME_TAG = /[[<]\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?[\]>]/g;
+/** SRT/VTT cue timing lines ("00:00:01,000 --> 00:00:04,000"). */
+const SUBTITLE_TIMING_LINE = /-->/;
+
+/**
+ * Lyrics text from a lyrics file: plain text (.txt, .md), synced lyrics
+ * (.lrc) or subtitles (.srt, .vtt). Timestamps, LRC header tags, subtitle
+ * numbers and timings are removed, so only the words remain, one line per
+ * line. Runs of blank lines become one blank line (a gap between verses);
+ * in subtitles, whose blank lines only separate cues, they are dropped.
+ * Returns "" when nothing is left.
+ */
+export function parseLyricsFile(fileText: string): string {
+  const lines = fileText.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  const isSubtitles = lines.some((line) => SUBTITLE_TIMING_LINE.test(line));
+  const kept: string[] = [];
+  for (const line of lines) {
+    if (LRC_HEADER_LINE.test(line)) continue;
+    if (isSubtitles && (SUBTITLE_TIMING_LINE.test(line) || /^\s*\d+\s*$/.test(line) || /^\s*WEBVTT\b/.test(line))) continue;
+    const words = line.replace(LRC_TIME_TAG, '').trim();
+    // Subtitle cues are separated by blank lines that aren't verse breaks.
+    if (isSubtitles && words === '') continue;
+    kept.push(words);
+  }
+  return kept
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, LYRICS_FILE_MAX_LENGTH);
+}

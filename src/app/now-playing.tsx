@@ -5,10 +5,12 @@
  * artwork if it has one), title and the file's artist, a
  * scrubbable position bar, shuffle / previous / play / next / repeat, then a
  * row of tools: speed (keeps pitch), sleep timer, lyrics and the queue.
- * When the song has a video attached, it plays silently behind everything in
- * time with the music, in place of the cover (the Video chip turns it off).
- * Pulling the video down (or tapping it) shows it full screen with only the
- * position bar and play / pause; swipe or press back to return.
+ * When the song has a video attached, the Video chip plays it silently behind
+ * everything in time with the music, in place of the cover. It is off until
+ * the user turns it on, and the choice is remembered (player-preference.ts).
+ * Pulling the video down (or tapping it) fades to black and opens it full
+ * screen with only the position bar and play / pause; swipe or press back to
+ * fade back to the player.
  * Lyrics are the song's own, or else the ones stored in the file.
  * "Practice" opens the song's page, where pitch, A–B loop and the metronome
  * live.
@@ -17,7 +19,7 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { memo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
@@ -25,6 +27,7 @@ import type { MusicTrack, RepeatMode } from '@/engines/music-queue';
 import { useAudioMetadata } from '@/hooks/use-audio-metadata';
 import { useFragmentVideos } from '@/hooks/use-fragment-videos';
 import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type SleepTimer, useMusicStatus } from '@/hooks/use-music-player';
+import { readVideoBackgroundSync, saveVideoBackground } from '@/services/player-preference';
 import { BackgroundVideo } from '@/ui/components/background-video';
 import { CoverArt } from '@/ui/components/cover-art';
 import { ImmersiveVideoControls, VIDEO_SWIPE_DISTANCE, VideoPullArea } from '@/ui/components/immersive-video';
@@ -35,11 +38,15 @@ import { Icon, type IconName } from '@/ui/icons';
 import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { LyricsCard } from '@/ui/components/lyrics-card';
 import { TrackDetailsCard } from '@/ui/components/track-details-card';
-import { PRESS_SCALE, usePressScale } from '@/ui/motion';
+import { PRESS_SCALE, usePressScale, useReducedMotion } from '@/ui/motion';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 /** Sleep timer lengths in minutes. */
 const SLEEP_MINUTES = [15, 30, 45, 60] as const;
+
+/** Fade to black before switching between the player and the full-screen video, then fade the new view in. */
+const VIDEO_FADE_OUT_MS = 200;
+const VIDEO_FADE_IN_MS = 320;
 
 /** Which panel is open under the controls. */
 type Panel = 'lyrics' | 'queue';
@@ -54,10 +61,35 @@ export default function NowPlayingScreen() {
   const [panel, setPanel] = useState<Panel>('lyrics');
   const [openSheet, setOpenSheet] = useState<'speed' | 'timer' | null>(null);
   const videos = useFragmentVideos(track?.fragmentId);
-  const [isVideoOn, setIsVideoOn] = useState(true);
+  const [isVideoOn, setIsVideoOn] = useState(readVideoBackgroundSync);
   const [isVideoFullScreen, setIsVideoFullScreen] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollYRef = useRef(0);
+  const isReducedMotion = useReducedMotion();
+  const [blackout] = useState(() => new Animated.Value(0));
+  const isSwitchingViewRef = useRef(false);
+
+  const toggleVideo = () => {
+    const isOn = !isVideoOn;
+    setIsVideoOn(isOn);
+    saveVideoBackground(isOn);
+  };
+
+  /** Fades to black, swaps the player and the full-screen video, and fades back in. */
+  const switchVideoView = (toFullScreen: boolean) => {
+    if (isSwitchingViewRef.current) return;
+    if (isReducedMotion) {
+      setIsVideoFullScreen(toFullScreen);
+      return;
+    }
+    isSwitchingViewRef.current = true;
+    Animated.timing(blackout, { toValue: 1, duration: VIDEO_FADE_OUT_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => {
+      setIsVideoFullScreen(toFullScreen);
+      Animated.timing(blackout, { toValue: 0, duration: VIDEO_FADE_IN_MS, delay: 40, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+        isSwitchingViewRef.current = false;
+      });
+    });
+  };
 
   if (!track) {
     return (
@@ -87,6 +119,9 @@ export default function NowPlayingScreen() {
     { label: 'Off', isSelected: player.sleepTimer === null, onSelect: () => player.setSleepTimer(null) },
   ];
 
+  // Black over everything while switching views; it also hides the video settling into its new size.
+  const blackoutLayer = <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.blackout, { opacity: blackout }]} />;
+
   // Kept as one element in both views, so the video doesn't restart when going full screen.
   const videoLayer = backgroundVideo && (
     <BackgroundVideo
@@ -110,8 +145,9 @@ export default function NowPlayingScreen() {
           durationSeconds={progress.durationSeconds}
           onSeek={player.seekTo}
           onTogglePlay={player.togglePlayPause}
-          onClose={() => setIsVideoFullScreen(false)}
+          onClose={() => switchVideoView(false)}
         />
+        {blackoutLayer}
       </View>
     );
   }
@@ -150,12 +186,12 @@ export default function NowPlayingScreen() {
         }}
         onScrollEndDrag={(event) => {
           // iOS lets the page be pulled past the top: that opens the video too.
-          if (backgroundVideo && event.nativeEvent.contentOffset.y < -VIDEO_SWIPE_DISTANCE) setIsVideoFullScreen(true);
+          if (backgroundVideo && event.nativeEvent.contentOffset.y < -VIDEO_SWIPE_DISTANCE) switchVideoView(true);
         }}
       >
         {backgroundVideo ? (
           // The video shows through here, where the cover would be.
-          <VideoPullArea height={coverSize * 0.8} scrollRef={scrollRef} scrollYRef={scrollYRef} onOpen={() => setIsVideoFullScreen(true)} />
+          <VideoPullArea height={coverSize * 0.8} scrollRef={scrollRef} scrollYRef={scrollYRef} onOpen={() => switchVideoView(true)} />
         ) : (
         <View style={styles.coverWrap}>
           <CoverArt
@@ -223,7 +259,7 @@ export default function NowPlayingScreen() {
           <ToolChip icon="timer" label={formatSleepTimer(player.sleepTimer)} isActive={player.sleepTimer !== null} onPress={() => setOpenSheet('timer')} />
           <ToolChip icon="lyrics" label="Lyrics" isActive={panel === 'lyrics'} onPress={() => setPanel('lyrics')} />
           <ToolChip icon="queue" label="Up next" isActive={panel === 'queue'} onPress={() => setPanel('queue')} />
-          {videos.length > 0 && <ToolChip icon="video" label="Video" isActive={isVideoOn} onPress={() => setIsVideoOn((current) => !current)} />}
+          {videos.length > 0 && <ToolChip icon="video" label="Video" isActive={isVideoOn} onPress={toggleVideo} />}
         </View>
 
         {panel === 'lyrics' &&
@@ -254,6 +290,7 @@ export default function NowPlayingScreen() {
 
       <SpeedSheet isVisible={openSheet === 'speed'} speed={player.playbackRate} onSelect={player.setPlaybackRate} onClose={() => setOpenSheet(null)} />
       <OptionSheet isVisible={openSheet === 'timer'} title="Sleep timer" note="Playback pauses when the timer ends." options={timerOptions} onClose={() => setOpenSheet(null)} />
+      {blackoutLayer}
     </SafeAreaView>
   );
 }
@@ -395,6 +432,7 @@ const PLAY_BUTTON_SIZE = 72;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   fullScreenVideo: { flex: 1, backgroundColor: '#000' },
+  blackout: { backgroundColor: '#000' },
   empty: { alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   topButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

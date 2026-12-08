@@ -51,6 +51,7 @@ import { fingerprintStoredFile, fingerprintText, forgetMissingFolders, planMirro
 import { getStoredFileStamp, readAudioBytesAsync } from './audio-storage';
 import { BackupFormatError, getBackupAudioEntries, getBackupTextEntries, readBackupEntries, type BackupRows } from './backup-format';
 import { mergeBackupContentsAsync, type RestoreResult } from './backup-service';
+import { FolderTree } from './folder-tree';
 
 /** The folder Sediment makes inside the one the user picked. */
 export const LIBRARY_FOLDER_NAME = 'Sediment library';
@@ -60,8 +61,16 @@ const SYNC_DELAY_MS = 8000;
 const STARTUP_SYNC_DELAY_MS = 4000;
 /** Save what was written after every few files, so an interrupted sync doesn't start over. */
 const STATE_SAVE_EVERY_FILES = 6;
-/** On the phone: what was last written to the folder. */
-const STATE_FILE_NAME = 'library-folder-state.json';
+/**
+ * On the phone: what was last written to the folder. Version 2: before 0.2.0
+ * Android syncs couldn't find the "Sediment library" folder by name and wrote
+ * into new "Sediment library (n)" folders, so their record doesn't describe
+ * the real folder. A new name makes the first sync after updating write
+ * everything again, into the right folder.
+ */
+const STATE_FILE_NAME = 'library-folder-state-v2.json';
+/** The record kept before version 2; deleted on the first sync. */
+const OLD_STATE_FILE_NAME = 'library-folder-state.json';
 
 /** What one sync did. */
 export interface FolderSyncResult {
@@ -186,7 +195,7 @@ async function runSyncOnceAsync(database: SQLiteDatabase): Promise<FolderSyncRes
   if (!libraryRoot) record = {};
   else {
     const fragmentsFolder = folders.find([LIBRARY_FOLDER_NAME, 'fragments']);
-    const existingIdeaFolders = new Set(fragmentsFolder ? folders.listChildren(fragmentsFolder).map((child) => child.name) : []);
+    const existingIdeaFolders = new Set(fragmentsFolder ? folders.listChildren(fragmentsFolder).map((child) => folders.nameOf(child)) : []);
     record = forgetMissingFolders(record, existingIdeaFolders);
   }
 
@@ -220,12 +229,14 @@ async function runSyncOnceAsync(database: SQLiteDatabase): Promise<FolderSyncRes
   const keptIdeaIds = new Set(rows.fragmentRows.map((fragmentRow) => fragmentRow.id));
   const fragmentsFolder = folders.find([LIBRARY_FOLDER_NAME, 'fragments']);
   if (fragmentsFolder) {
-    for (const child of folders.listChildren(fragmentsFolder)) {
-      if (child instanceof Directory && !keptIdeaIds.has(child.name)) folders.deleteChild(fragmentsFolder, child);
+    // A copy of the list: deleting changes the remembered one.
+    for (const child of [...folders.listChildren(fragmentsFolder)]) {
+      if (child instanceof Directory && !keptIdeaIds.has(folders.nameOf(child))) folders.deleteChild(fragmentsFolder, child);
     }
   }
 
   saveFolderState({ folderUri, files: record });
+  deleteOldStateFile();
   await setSettingAsync(database, 'lastFolderSyncAt', Date.now());
   return { writtenCount, deletedCount, missingCount };
 }
@@ -260,7 +271,7 @@ export async function restoreFromLibraryFolderAsync(database: SQLiteDatabase): P
   }
 
   const folders = new FolderTree(pickedFolder);
-  const hasManifest = (folder: Directory) => folders.listChildren(folder).some((child) => child instanceof File && child.name === 'manifest.json');
+  const hasManifest = (folder: Directory) => folders.findChild(folder, 'manifest.json') instanceof File;
   const libraryRoot = hasManifest(pickedFolder) ? pickedFolder : folders.find([LIBRARY_FOLDER_NAME]);
   if (!libraryRoot || !hasManifest(libraryRoot)) {
     throw new BackupFormatError(`No Sediment library in that folder. Pick the folder you chose before, or the “${LIBRARY_FOLDER_NAME}” folder inside it.`);
@@ -268,94 +279,21 @@ export async function restoreFromLibraryFolderAsync(database: SQLiteDatabase): P
 
   const entries: Record<string, Uint8Array> = {};
   for (const child of folders.listChildren(libraryRoot)) {
-    if (child instanceof File && (child.name === 'manifest.json' || child.name === 'db.json')) entries[child.name] = await child.bytes();
+    const childName = folders.nameOf(child);
+    if (child instanceof File && (childName === 'manifest.json' || childName === 'db.json')) entries[childName] = await child.bytes();
   }
-  const fragmentsFolder = folders.listChildren(libraryRoot).find((child): child is Directory => child instanceof Directory && child.name === 'fragments');
+  const fragmentsChild = folders.findChild(libraryRoot, 'fragments');
+  const fragmentsFolder = fragmentsChild instanceof Directory ? fragmentsChild : undefined;
   for (const ideaFolder of fragmentsFolder ? folders.listChildren(fragmentsFolder) : []) {
     if (!(ideaFolder instanceof Directory)) continue;
     for (const file of folders.listChildren(ideaFolder)) {
-      if (file instanceof File) entries[`fragments/${ideaFolder.name}/${file.name}`] = await file.bytes();
+      if (file instanceof File) entries[`fragments/${folders.nameOf(ideaFolder)}/${folders.nameOf(file)}`] = await file.bytes();
     }
   }
   return mergeBackupContentsAsync(database, readBackupEntries(entries));
 }
 
 // ── Folder helpers ──────────────────────────────────────────────────
-
-/**
- * Finds and creates folders by path under the picked folder, listing each
- * folder at most once per sync (listing a cloud folder is slow).
- */
-class FolderTree {
-  private readonly foldersByPath = new Map<string, Directory>();
-  private readonly childrenByUri = new Map<string, (Directory | File)[]>();
-
-  constructor(private readonly rootFolder: Directory) {}
-
-  listChildren(folder: Directory): (Directory | File)[] {
-    let children = this.childrenByUri.get(folder.uri);
-    if (!children) {
-      children = folder.list();
-      this.childrenByUri.set(folder.uri, children);
-    }
-    return children;
-  }
-
-  /** The folder at `pathParts`, or null if any part is missing. */
-  find(pathParts: readonly string[]): Directory | null {
-    let folder = this.rootFolder;
-    for (let depth = 0; depth < pathParts.length; depth += 1) {
-      const key = pathParts.slice(0, depth + 1).join('/');
-      const known = this.foldersByPath.get(key);
-      if (known) {
-        folder = known;
-        continue;
-      }
-      const child = this.listChildren(folder).find((entry): entry is Directory => entry instanceof Directory && entry.name === pathParts[depth]);
-      if (!child) return null;
-      this.foldersByPath.set(key, child);
-      folder = child;
-    }
-    return folder;
-  }
-
-  /** The folder at `pathParts`, creating missing parts. */
-  findOrCreate(pathParts: readonly string[]): Directory {
-    let folder = this.rootFolder;
-    for (let depth = 0; depth < pathParts.length; depth += 1) {
-      const found = this.find(pathParts.slice(0, depth + 1));
-      if (found) {
-        folder = found;
-        continue;
-      }
-      const created = folder.createDirectory(pathParts[depth]);
-      this.listChildren(folder).push(created);
-      this.childrenByUri.set(created.uri, []);
-      this.foldersByPath.set(pathParts.slice(0, depth + 1).join('/'), created);
-      folder = created;
-    }
-    return folder;
-  }
-
-  /** Writes a file, replacing one of the same name. */
-  async replaceFile(folder: Directory, fileName: string, mimeType: string, bytes: Uint8Array): Promise<void> {
-    this.deleteFile(folder, fileName);
-    const file = folder.createFile(fileName, mimeType);
-    this.listChildren(folder).push(file);
-    await file.write(bytes);
-  }
-
-  deleteFile(folder: Directory, fileName: string): void {
-    const existing = this.listChildren(folder).find((child) => child instanceof File && child.name === fileName);
-    if (existing) this.deleteChild(folder, existing);
-  }
-
-  deleteChild(folder: Directory, child: Directory | File): void {
-    child.delete();
-    const children = this.listChildren(folder);
-    children.splice(children.indexOf(child), 1);
-  }
-}
 
 /** MIME type for a file in the library folder (document providers use it to name and preview files). */
 function getFolderFileMimeType(fileName: string): string {
@@ -371,6 +309,16 @@ function getFolderFileMimeType(fileName: string): string {
 
 function getStateFile(): File {
   return new File(Paths.document, STATE_FILE_NAME);
+}
+
+/** Removes the pre-0.2.0 record (see STATE_FILE_NAME). Never throws. */
+function deleteOldStateFile(): void {
+  try {
+    const oldStateFile = new File(Paths.document, OLD_STATE_FILE_NAME);
+    if (oldStateFile.exists) oldStateFile.delete();
+  } catch {
+    // Harmless if it stays.
+  }
 }
 
 /** What was written to `folderUri` before; empty for a new folder or an unreadable record. */

@@ -965,3 +965,50 @@ Entry 024's work was committed first (`b84bc5c`) so this entry stands on its own
 - "Encountered two children with the same key" showed in Now Playing (and stayed in the dev error log on the idea page afterwards). Entry 027 keyed the lyrics card by the track id, and the progress bar beside it in the same scroll view already used that key.
 - Both keys now have a prefix (`progress:` and `lyrics:`). They still reset their component when the track changes.
 - Checks: `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` passing.
+
+## 2026-12-08 · Entry 029 · Version 0.2.0: playlists, lyrics files, new covers, support link, and folder and notification fixes
+
+0.1.0 (commit `1d0e59a`) is the first version shared as an APK, tagged `v0.1.0`. This entry is 0.2.0: `version` 0.2.0 in `app.json` and `package.json`, and `android.versionCode` 2, so it installs over 0.1.0. Each version now has its own notes in `docs/releases/` (v0.1.0.md, v0.2.0.md), the README has a Versions table, and `Apks/README.md` explains where APKs go. APK files aren't committed (`*.apk`, `*.aab` in `.gitignore`); attach them to the GitHub release for the tag.
+
+**Player**
+- The background video is off by default. Its on/off is remembered in the key-value store (`services/player-preference.ts`). Before, it was component state that started on, so it came back every time Now Playing opened.
+- Opening and closing the full-screen video fades through black (200 ms out, 320 ms in, native driver). The black layer also hides the video settling into its new size. Reduce motion switches straight away.
+- Notification: the play/pause button was missing. The Android side of react-native-audio-api starts with no buttons, and `hide()` resets them all. Sediment enabled previous/next once at start and never play or pause. Now `showNotification` turns all of them on after every fresh show (`areNotificationControlsOn`, reset by `hideNotification`).
+
+**Library folder and backups**
+- Cause of "not working" and the duplicate libraries: on Android, expo-file-system's `name` is the end of the URI, an encoded document id ("primary%3AMusic%2FSediment%20library"). Comparing it with "Sediment library" never matched. Each sync therefore created a new "Sediment library (n)" folder, rewrote everything, and `replaceFile` never found the file it meant to replace.
+- `services/folder-tree.ts` (moved out of the library folder service, now shared with backups) names entries by the display names from `Directory.info().files`, paired with `list()`. When the lists don't line up it reads the name from the URI (`getNameFromEntryUri`, `pairEntryNames` in `engines/folder-mirror.ts`, tested).
+- The sync record moved to `library-folder-state-v2.json`. The old record described the wrong folders, so the first sync after updating writes everything once into the real "Sediment library". The old file is deleted.
+- Backups to the folder are one file, "Sediment backup.zip", replaced by each backup. Dated ZIPs from 0.1.0 (`isDatedBackupFileName`, tested) are deleted only after the new backup is written. Share-sheet backups keep dated names.
+- Extra "Sediment library (n)" folders made by 0.1.0 are left alone; the release notes tell people to delete them.
+
+**Playlists: Add songs**
+- Every playlist has "Add songs" (`ui/components/add-songs-sheet.tsx`). It lists every song, untitled recording, take, stem and video in the app (`buildAddableRecordings` in `engines/playlist-order.ts`, tested): songs A to Z, then untitled ideas newest first, each followed by its takes.
+- Search, filters (All / Songs / Other recordings) and multi-select; items are added in the order ticked, in one transaction (`addManyToPlaylistAsync`).
+- "New playlist" in the Library opens the new playlist with the picker already open (`addSongs=1`).
+
+**Lyrics from a file**
+- "Add lyrics from a file" on the song page reads .txt/.md/.lrc/.srt/.vtt (`services/lyrics-file-service.ts`). It rejects files over 512 KB or containing NUL characters.
+- `parseLyricsFile` (in `engines/lyric-tools.ts`, tested) removes LRC headers and line and word time tags, subtitle numbers, timings and cue gaps, and folds blank lines.
+- When the song has lyrics already, the user chooses Replace or Add below. The text autosaves and is written into the file's tags like typed lyrics.
+
+**Covers**
+- Two styles that don't use the sediment look, with the same key colours and tempo rules (`core/cover-art.ts`, tested):
+  - Bars: a waveform of rounded bars on a dark ground, more and busier for faster songs; the tallest bar is the accent.
+  - Blocks: a 3×3 grid (4×4 from 110 bpm) of tiles with quarter discs, half discs, discs and triangles; one figure is the accent.
+- Shared `ShapesCoverDesign`. The Appearance picker wraps to two per row for the four styles.
+
+**Support**
+- "Buy us a coffee" card (`ui/components/support-card.tsx`) in Settings and on About. It hands `SUPPORT_PAGE_URL` (buymeacoffee.com/neuvainnovations) to the browser with `Linking.openURL`. That isn't network code (the no-network test still passes), and release builds still have no INTERNET permission. If nothing opens, the address is shown.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` all passing (new: entry names, dated backup names, addable recordings, lyrics files, Bars and Blocks).
+- Not checked on a device:
+  - the notification buttons after stop/dismiss and the fade-to-black;
+  - a real Google Drive / SD-card folder (that `info().files` lines up with `list()` on each provider);
+  - the support link opening the browser in a release build;
+  - how the new covers look on every theme.
+
+**Next**
+- Build the 0.2.0 APK with the `preview` profile and device-test the list above.
+- Tag `v0.2.0` once it's confirmed on a phone, if it wasn't tagged with the commit.

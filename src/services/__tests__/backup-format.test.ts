@@ -12,6 +12,7 @@ import {
   createLyricMarkdown,
   getBackupAudioEntries,
   getBackupTextEntries,
+  isDatedBackupFileName,
   packBackup,
   readBackupEntries,
   unpackBackup,
@@ -235,5 +236,18 @@ describe('backup format', () => {
 
   it('names files by local date and time', () => {
     expect(createBackupFileName(new Date(2026, 11, 4, 9, 5).getTime())).toBe('sediment-backup-2026-12-04-0905.zip');
+  });
+});
+
+describe('isDatedBackupFileName', () => {
+  it('matches the dated names earlier versions saved, and their numbered copies', () => {
+    expect(isDatedBackupFileName(createBackupFileName(Date.UTC(2026, 2, 14, 9, 30)))).toBe(true);
+    expect(isDatedBackupFileName('sediment-backup-2026-03-14-0930 (1).zip')).toBe(true);
+  });
+
+  it('leaves the current backup and other files alone', () => {
+    expect(isDatedBackupFileName('Sediment backup.zip')).toBe(false);
+    expect(isDatedBackupFileName('sediment-backup-notes.zip')).toBe(false);
+    expect(isDatedBackupFileName('holiday-2026-03-14-0930.zip')).toBe(false);
   });
 });

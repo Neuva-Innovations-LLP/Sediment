@@ -1,7 +1,8 @@
 /**
  * app/about.tsx
  *
- * About Sediment: version, who makes it, and the legal documents
+ * About Sediment: version, who makes it, a way to support the team (Buy Me
+ * a Coffee), and the legal documents
  * (Privacy Policy, Terms of Use, open-source licences) and where the source code is.
  */
 
@@ -11,6 +12,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { LEGAL_CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE, LEGAL_ENTITY_LOCATION, LEGAL_ENTITY_NAME } from '@/legal/legal-documents';
 import { LinkRow } from '@/ui/components/link-row';
+import { SupportCard } from '@/ui/components/support-card';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
 
 export default function AboutScreen() {
@@ -27,6 +29,8 @@ export default function AboutScreen() {
         A place to leave unfinished song ideas and get them back later. Works offline. Nothing you record leaves
         your phone unless you share or back it up.
       </Text>
+
+      <SupportCard />
 
       <View style={styles.list}>
         <LinkRow label="Privacy Policy" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'privacy' } })} />

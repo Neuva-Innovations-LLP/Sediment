@@ -5,8 +5,9 @@
  * - If the recording file carries its own cover (artworkUri), that is shown.
  * - Otherwise the generated sediment cover from core/cover-art.ts: waved
  *   layers coloured by the song's key, layered by its tempo, with one line of
- *   the accent colour as the brand mark; or, with the "rings" style chosen in
- *   Settings, rings around an off-centre drop with one accent ring.
+ *   the accent colour as the brand mark; or the style chosen in Settings:
+ *   "rings" around an off-centre drop, "bars" (a waveform) or "blocks" (a
+ *   geometric tile grid), each with one shape in the accent colour.
  * An optional short label (e.g. a station name) is set in the bottom-left
  * corner like a record sleeve.
  *
@@ -18,7 +19,7 @@ import { memo, useMemo } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-import { getCoverDesign, getRingsCoverDesign } from '@/core/cover-art';
+import { getBarsCoverDesign, getBlocksCoverDesign, getCoverDesign, getRingsCoverDesign, type CoverShape, type ShapesCoverDesign } from '@/core/cover-art';
 import type { CoverStyle } from '@/core/themes';
 import { COLORS, RADIUS, THEME_PREFERENCE } from '@/ui/theme';
 
@@ -74,6 +75,11 @@ export const CoverArt = memo(function CoverArt({
 function GeneratedCover({ seed, size, musicalKey, tempoBpm, coverStyle }: { seed: string; size: number; musicalKey: string | null; tempoBpm: number | null; coverStyle: CoverStyle }) {
   const layersDesign = useMemo(() => (coverStyle === 'layers' ? getCoverDesign({ seed, musicalKey, tempoBpm }) : null), [coverStyle, seed, musicalKey, tempoBpm]);
   const ringsDesign = useMemo(() => (coverStyle === 'rings' ? getRingsCoverDesign({ seed, musicalKey, tempoBpm }) : null), [coverStyle, seed, musicalKey, tempoBpm]);
+  const shapesDesign = useMemo((): ShapesCoverDesign | null => {
+    if (coverStyle === 'bars') return getBarsCoverDesign({ seed, musicalKey, tempoBpm });
+    if (coverStyle === 'blocks') return getBlocksCoverDesign({ seed, musicalKey, tempoBpm });
+    return null;
+  }, [coverStyle, seed, musicalKey, tempoBpm]);
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
       {layersDesign && (
@@ -101,8 +107,25 @@ function GeneratedCover({ seed, size, musicalKey, tempoBpm, coverStyle }: { seed
           />
         </>
       )}
+      {shapesDesign && (
+        <>
+          <Rect x={0} y={0} width={100} height={100} fill={shapesDesign.backgroundColor} />
+          {shapesDesign.shapes.map((shape, shapeIndex) => (
+            <ShapeView key={shapeIndex} shape={shape} color={shapeIndex === shapesDesign.accentIndex ? COLORS.accent : shape.color} />
+          ))}
+        </>
+      )}
     </Svg>
   );
+}
+
+/** One shape of a "bars" or "blocks" cover. */
+function ShapeView({ shape, color }: { shape: CoverShape; color: string }) {
+  if (shape.kind === 'rect') {
+    return <Rect x={shape.x} y={shape.y} width={shape.width} height={shape.height} rx={shape.cornerRadius} fill={color} />;
+  }
+  if (shape.kind === 'circle') return <Circle cx={shape.cx} cy={shape.cy} r={shape.r} fill={color} />;
+  return <Path d={shape.d} fill={color} />;
 }
 
 const styles = StyleSheet.create({

@@ -4,7 +4,7 @@
  * Generated covers are stable, follow key and tempo, and vary between ideas.
  */
 
-import { getCircleOfFifthsIndex, getCoverDesign, getLayerCount, getRingsCoverDesign, hashString, hslToHex } from '@/core/cover-art';
+import { getBarsCoverDesign, getBlocksCoverDesign, getCircleOfFifthsIndex, getCoverDesign, getLayerCount, getRingsCoverDesign, hashString, hslToHex } from '@/core/cover-art';
 
 describe('hslToHex', () => {
   it('converts primaries and greys', () => {
@@ -93,6 +93,44 @@ describe('getRingsCoverDesign', () => {
     const design = getRingsCoverDesign({ seed: 's', musicalKey: 'G major', tempoBpm: 120 });
     expect(brightness(design.rings[design.rings.length - 1].color)).toBeGreaterThan(brightness(design.rings[0].color));
     expect(getRingsCoverDesign({ seed: 's', musicalKey: 'C major' }).rings[2].color).not.toBe(getRingsCoverDesign({ seed: 's', musicalKey: 'F♯ major' }).rings[2].color);
+  });
+});
+
+describe('getBarsCoverDesign', () => {
+  it('is stable, inside the canvas, with the tallest bar as the accent', () => {
+    const input = { seed: 'idea-2', musicalKey: 'D major', tempoBpm: 120 };
+    const design = getBarsCoverDesign(input);
+    expect(getBarsCoverDesign(input)).toEqual(design);
+    const heights = design.shapes.map((shape) => (shape.kind === 'rect' ? shape.height : 0));
+    expect(heights[design.accentIndex]).toBe(Math.max(...heights));
+    for (const shape of design.shapes) {
+      if (shape.kind !== 'rect') throw new Error('bars are rects');
+      expect(shape.x).toBeGreaterThanOrEqual(0);
+      expect(shape.x + shape.width).toBeLessThanOrEqual(100);
+      expect(shape.y).toBeGreaterThanOrEqual(0);
+      expect(shape.y + shape.height).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it('has more bars for faster songs', () => {
+    expect(getBarsCoverDesign({ seed: 'x', tempoBpm: 170 }).shapes.length).toBeGreaterThan(getBarsCoverDesign({ seed: 'x', tempoBpm: 70 }).shapes.length);
+  });
+});
+
+describe('getBlocksCoverDesign', () => {
+  it('is stable and uses a bigger grid for faster songs', () => {
+    const input = { seed: 'idea-3', musicalKey: 'A minor', tempoBpm: 90 };
+    expect(getBlocksCoverDesign(input)).toEqual(getBlocksCoverDesign(input));
+    const tiles = (tempoBpm: number) => getBlocksCoverDesign({ seed: 'x', tempoBpm }).shapes.filter((shape) => shape.kind === 'rect').length;
+    expect(tiles(90)).toBe(9);
+    expect(tiles(130)).toBe(16);
+  });
+
+  it('puts the accent on a figure, not a tile, and differs between ideas', () => {
+    const design = getBlocksCoverDesign({ seed: 'y', musicalKey: 'C major' });
+    expect(design.shapes[design.accentIndex].kind).not.toBe('rect');
+    const covers = new Set(['a', 'b', 'c', 'd'].map((seed) => JSON.stringify(getBlocksCoverDesign({ seed }))));
+    expect(covers.size).toBe(4);
   });
 });
 

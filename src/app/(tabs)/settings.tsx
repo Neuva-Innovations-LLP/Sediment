@@ -1,16 +1,18 @@
 /**
  * app/(tabs)/settings.tsx
  *
- * Settings, in six sections:
+ * Settings, in these sections:
  * 0. Appearance: colour theme, accent and cover style (applying restarts the app).
  * 0b. Equaliser: five bands and presets, used when saving a new version of a recording.
  * 1. Daily Tide: on/off and time (30-minute steps).
  * 2. Library folder & backup: pick a folder (e.g. in Google Drive) that always
- *    holds a full copy of the library, back up a ZIP now, restore from a ZIP
- *    or from a library folder.
+ *    holds a full copy of the library, back up a ZIP now (one "Sediment
+ *    backup.zip" that each backup replaces), restore from a ZIP or from a
+ *    library folder.
  * 3. Import: bring in old voice memos (they keep their original dates).
  * 4. Released ideas: restorable for 30 days.
- * 5. About: a short privacy summary and links to the legal documents.
+ * 5. Support Sediment: buy the team a coffee (opens in the browser).
+ * 6. About: a short privacy summary and links to the legal documents.
  */
 
 import { router } from 'expo-router';
@@ -42,6 +44,7 @@ import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
 import { LinkRow } from '@/ui/components/link-row';
 import { EqualizerPanel } from '@/ui/components/equalizer-panel';
+import { SupportCard } from '@/ui/components/support-card';
 import { ThemePicker } from '@/ui/components/theme-picker';
 import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, THEME_PREFERENCE, TYPE } from '@/ui/theme';
@@ -236,7 +239,7 @@ export default function SettingsScreen() {
 
         <Text style={styles.hint}>
           {settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}.` : 'No backups yet.'} A backup is one
-          ZIP of the same files, {settings.backupFolderUri ? 'saved in the folder above' : 'to save or send wherever you like'}.
+          ZIP of the same files, {settings.backupFolderUri ? 'saved in the folder above as “Sediment backup.zip” and replaced by each new backup' : 'to save or send wherever you like'}.
         </Text>
         <AppButton
           label={busyAction === 'export' ? 'Backing up…' : 'Back up now'}
@@ -293,6 +296,11 @@ export default function SettingsScreen() {
             onPress={() => router.push({ pathname: '/fragment/[fragmentId]', params: { fragmentId: fragment.id } })}
           />
         ))}
+      </Section>
+
+      {/* Support */}
+      <Section title="Support Sediment">
+        <SupportCard />
       </Section>
 
       {/* About */}

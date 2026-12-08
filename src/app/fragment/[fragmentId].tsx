@@ -43,6 +43,7 @@ import {
 } from '@/services/fragment-service';
 import { analyseRecordingAsync } from '@/services/audio-analysis-service';
 import { combineIdeasAsync, getCombineTargetsAsync } from '@/services/combine-service';
+import { pickLyricsFileAsync } from '@/services/lyrics-file-service';
 import { RenderError, saveAsNewSongAsync } from '@/services/render-service';
 import { shareFragmentAsync, ShareError } from '@/services/share-service';
 import { AddToPlaylistSheet, type PlaylistTarget } from '@/ui/components/add-to-playlist-sheet';
@@ -172,6 +173,25 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
       else setFileNote(`${fileResult.message} The details are saved in Sediment.`);
     });
   };
+  /** Reads a .txt / .lrc / .srt file into the lyrics; asks first when there are lyrics already. */
+  const addLyricsFromFileAsync = async () => {
+    const fileResult = await pickLyricsFileAsync();
+    if (fileResult.status === 'cancelled') return;
+    if (fileResult.status === 'failed') {
+      Alert.alert('Couldn’t add the lyrics', fileResult.reason);
+      return;
+    }
+    if (!bodyText.trim()) {
+      setBodyText(fileResult.lyrics);
+      return;
+    }
+    Alert.alert('This song already has lyrics', 'Replace them with the file’s lyrics, or add the file’s lyrics below?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Add below', onPress: () => setBodyText((currentText) => `${currentText.trimEnd()}\n\n${fileResult.lyrics}`) },
+      { text: 'Replace', style: 'destructive', onPress: () => setBodyText(fileResult.lyrics) },
+    ]);
+  };
+
   const fullTakes = takes.filter((take) => take.kind === 'take');
   const stems = takes.filter((take) => take.kind === 'stem');
   const videos = takes.filter((take) => take.kind === 'video');
@@ -339,6 +359,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
         {!bodyText.trim() && fileMetadata?.lyrics && (
           <AppButton label="Use the lyrics from the file" icon="lyrics" onPress={() => setBodyText(fileMetadata.lyrics ?? '')} />
         )}
+        <AppButton label="Add lyrics from a file" icon="lyrics" variant="secondary" onPress={() => void addLyricsFromFileAsync()} />
 
         <RecordingsSection
           fragment={fragment}

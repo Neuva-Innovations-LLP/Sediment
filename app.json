@@ -3,7 +3,7 @@
     "name": "Sediment",
     "slug": "sediment",
     "scheme": "sediment",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -16,6 +16,7 @@
     },
     "android": {
       "package": "com.neuvainnovations.sediment",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#07131A",
         "foregroundImage": "./assets/android-icon-foreground.png",

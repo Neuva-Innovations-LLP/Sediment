@@ -2,7 +2,7 @@
  * engines/__tests__/lyric-tools.test.ts
  */
 
-import { analyseLyrics, countLineSyllables, countSyllables, getRhymeKey } from '@/engines/lyric-tools';
+import { analyseLyrics, countLineSyllables, countSyllables, getRhymeKey, LYRICS_FILE_MAX_LENGTH, parseLyricsFile } from '@/engines/lyric-tools';
 
 describe('countSyllables', () => {
   it.each([
@@ -56,5 +56,28 @@ describe('analyseLyrics', () => {
     const lines = analyseLyrics('Hello there\n\nnothing rhymes');
     expect(lines.map((line) => line.rhymeLetter)).toEqual([null, null, null]);
     expect(lines[1].syllables).toBe(0);
+  });
+});
+
+describe('parseLyricsFile', () => {
+  it('keeps plain text, trimming and folding blank lines', () => {
+    expect(parseLyricsFile('\uFEFF  First line  \r\nSecond line\r\n\r\n\r\n\r\nChorus\n\n')).toBe('First line\nSecond line\n\nChorus');
+  });
+
+  it('strips LRC headers and time tags, word tags included', () => {
+    const lrc = '[ar:Someone]\n[ti:Harbour]\n[length: 03:12]\n[00:12.30]Lights on the water\n[00:15.00][01:40.00]<00:15.00>Hold <00:15.50>on\n\n[00:20]';
+    expect(parseLyricsFile(lrc)).toBe('Lights on the water\nHold on');
+  });
+
+  it('strips subtitle numbers, timings and cue gaps', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:04,000\nLights on the water\n\n2\n00:00:04,500 --> 00:00:07,000\nHold on\n';
+    expect(parseLyricsFile(srt)).toBe('Lights on the water\nHold on');
+    expect(parseLyricsFile('WEBVTT\n\n00:01.000 --> 00:04.000\nOne line')).toBe('One line');
+  });
+
+  it('keeps bracketed words that are not tags, and caps the length', () => {
+    expect(parseLyricsFile('[Chorus]\nSing it')).toBe('[Chorus]\nSing it');
+    expect(parseLyricsFile('a'.repeat(LYRICS_FILE_MAX_LENGTH + 50)).length).toBe(LYRICS_FILE_MAX_LENGTH);
+    expect(parseLyricsFile('\n\n')).toBe('');
   });
 });

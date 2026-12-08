@@ -19,7 +19,7 @@ import {
   insertPlaylistItemAsync,
 } from '@/data/playlist-repository';
 import { playlistEntriesToTracks, type MusicTrack } from '@/engines/music-queue';
-import { resolvePlaylistEntries, type PlaylistEntry } from '@/engines/playlist-order';
+import { buildAddableRecordings, resolvePlaylistEntries, type AddableRecording, type PlaylistEntry } from '@/engines/playlist-order';
 
 /** Longest playlist name kept. */
 export const PLAYLIST_NAME_MAX_LENGTH = 60;
@@ -52,6 +52,23 @@ export async function addToPlaylistAsync(
     takeId,
     position: await getNextPlaylistPositionAsync(database, playlistId),
     addedAt: nowMs,
+  });
+}
+
+/** Every recording, take and video in the app that could go into a playlist ("Add songs"). */
+export async function loadAddableRecordingsAsync(database: SQLiteDatabase): Promise<AddableRecording[]> {
+  const [fragments, takes] = await Promise.all([getAllFragmentsAsync(database), getAllTakesAsync(database)]);
+  return buildAddableRecordings(fragments, takes);
+}
+
+/** Adds several recordings to the end of a playlist, in the order given. */
+export async function addManyToPlaylistAsync(
+  database: SQLiteDatabase,
+  playlistId: string,
+  recordings: readonly Pick<AddableRecording, 'fragmentId' | 'takeId'>[]
+): Promise<void> {
+  await database.withTransactionAsync(async () => {
+    for (const recording of recordings) await addToPlaylistAsync(database, playlistId, recording.fragmentId, recording.takeId);
   });
 }
 

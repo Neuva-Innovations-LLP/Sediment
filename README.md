@@ -11,6 +11,17 @@ Record a hum or write a lyric line in one tap. Ideas sink out of sight, so there
 
 Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 
+## Versions
+
+| Version | What changed | Git tag |
+|---|---|---|
+| **0.2.0** (current) | Add songs to playlists from inside the app, lyrics from a file, Bars and Blocks covers, a support link, video off by default, fade-to-black full screen, one replacing backup, and fixes for the notification play button and the Android library folder | `v0.2.0` |
+| 0.1.0 | The first shared APK | `v0.1.0` |
+
+Each version has its own notes: [0.2.0](docs/releases/v0.2.0.md) · [0.1.0](docs/releases/v0.1.0.md). APKs are shared outside git (see [Apks/README.md](Apks/README.md)).
+
+If Sediment helps your music, you can [buy the team a coffee](https://buymeacoffee.com/neuvainnovations). All of it goes to the developers.
+
 ## What it does
 
 **Capture and forget**
@@ -26,7 +37,7 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 
 **Work on songs**
 - The **Workbench** holds up to five ideas you're actively working on.
-- Each idea is a song sheet: title, lyrics and chords, key and tempo, and the main recording.
+- Each idea is a song sheet: title, lyrics and chords, key and tempo, and the main recording. Lyrics can be typed or read from a .txt, .lrc or .srt file (timestamps are removed).
 - **Song details**: title, artist, album artist, album, year, genre, composer and comment, filled from the recording file's tags and editable. Saving writes them back into the file (MP3, M4A, FLAC and WAV), along with the lyrics, key and tempo, so other apps show the same details. Imports take every tag, lyrics included.
 - **Find key and tempo**: Sediment listens to the recording on the phone and suggests the key, the tempo (with half and double time), how far the tuning is from A = 440, and the level (with a clipping warning).
 - **Takes**: record or attach more versions of the same song.
@@ -40,11 +51,11 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 - Every idea you give a title becomes a **song** in the Library. Untitled hums stay in the Sink.
 - **Add audio files** from the phone straight from the Library.
 - **Stations**: Workbench, Last 3 days, and Sink radio (old ideas, one at a time).
-- **Playlists** mix songs, takes and videos into a running order: a set list, a demo order, an EP.
-- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. A song's attached video plays silently behind it, in time with the music; pull it down to watch it full screen with just the position bar and play/pause. Playback continues with the screen off, with lock-screen controls.
+- **Playlists** mix songs, takes and videos into a running order: a set list, a demo order, an EP. **Add songs** picks from everything already in the app (songs, untitled recordings, takes, videos), with search.
+- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. A song's attached video can play silently behind it, in time with the music (off until you turn it on; the choice is remembered). Pull it down and the player fades through black into the full-screen video, with just the position bar and play/pause. Playback continues with the screen off, with lock-screen and notification controls (previous, play/pause, next).
 - Everything updates live: edit a title, lyrics or a playlist and every open screen, the mini-player and Now Playing change straight away.
 - Play, pause, skips and seeks fade briefly instead of cutting, and the sleep timer fades out.
-- **Covers**: a file's own artwork is shown when it has one. Otherwise each song gets generated layers of sediment, coloured by its key and layered by its tempo, with the app's accent line through it.
+- **Covers**: a file's own artwork is shown when it has one. Otherwise each song gets a generated cover coloured by its key and shaped by its tempo, with one touch of the accent colour: Layers of sediment, Rings, Bars (a waveform) or Blocks (geometric tiles).
 
 **Tools**
 - **Tuner**: play or sing a note and the microphone shows how many cents off it is. Reference notes to tune by ear, and concert pitch from 430 to 450 Hz.
@@ -55,12 +66,12 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 
 **Make it yours**
 - Six colour themes (Ember, Paper, Black, Midnight, Forest, Plum) and any accent colour: a swatch, the colour picker, or a hex code.
-- Two cover styles: Layers and Rings.
+- Four cover styles: Layers, Rings, Bars and Blocks.
 - A five-band **equaliser** with presets, live on the music player and used when you save a new version of a recording.
 
 **Keep it safe**
 - **Library folder**: pick a folder in Google Drive, OneDrive, Dropbox, iCloud Drive or Syncthing and Sediment keeps your whole library there (recordings, videos, lyrics, details, playlists), updated by itself after each change. The phone keeps its working copy so everything works offline; the cloud app does the uploading.
-- **Backup** as one ZIP to that folder or through the share sheet. Restore from a ZIP or a library folder merges and never overwrites.
+- **Backup** as one ZIP to that folder ("Sediment backup.zip", replaced by each new backup) or through the share sheet. Restore from a ZIP or a library folder merges and never overwrites.
 - **Release** deletes an idea after 30 days, and you can restore it until then.
 
 Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead. Effects such as reverb and pitch shifting that keeps the tempo need a native audio engine, which isn't in the app yet.
@@ -128,6 +139,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start. It covers the ground r
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Naming, units, comments, layer rules |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | Append-only log of everything built, decision by decision |
 | [docs/RELEASING.md](docs/RELEASING.md) | Testing and shipping a Play Store release |
+| [docs/releases/](docs/releases/) | Notes for each version (0.1.0, 0.2.0) |
 | [docs/planning/PRODUCT_PLAN.md](docs/planning/PRODUCT_PLAN.md) | The original product plan |
 | [docs/planning/RECOMMENDATION_ENGINE.md](docs/planning/RECOMMENDATION_ENGINE.md) | On-device personalisation design |
 | [docs/legal/](docs/legal/) | Privacy Policy and Terms of Use (generated from `src/legal/legal-documents.ts`) |
