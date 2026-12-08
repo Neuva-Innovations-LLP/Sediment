@@ -16,7 +16,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { RELEASE_RETENTION_MS } from '@/core/constants';
 import { formatCaptureMoment, formatRelativeAge } from '@/core/labels';
@@ -58,7 +58,8 @@ import { SongDetailsSection } from '@/ui/components/song-details-section';
 import { StemsSection } from '@/ui/components/stems-section';
 import { VideosSection } from '@/ui/components/videos-section';
 import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
-import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING, TEXT_BOX_MAX_HEIGHT, TYPE } from '@/ui/theme';
 
 /** Typing is saved this long after the user pauses. */
 const TEXT_AUTOSAVE_MS = 700;
@@ -277,7 +278,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
   };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoider style={styles.screen}>
       <Stack.Screen
         options={{
           title: STATE_LABELS[fragment.state],
@@ -440,7 +441,7 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
         onClose={() => setPlaylistTarget(null)}
         onAdded={(playlistName) => Alert.alert('Added', `Added to “${playlistName}”.`)}
       />
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 
@@ -460,6 +461,7 @@ const styles = StyleSheet.create({
   titleInput: { color: COLORS.textPrimary, fontSize: 28, fontWeight: '800', letterSpacing: -0.6, paddingVertical: SPACING.sm },
   bodyInput: {
     minHeight: 180,
+    maxHeight: TEXT_BOX_MAX_HEIGHT, // longer lyrics scroll inside the box
     padding: SPACING.md,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surface,

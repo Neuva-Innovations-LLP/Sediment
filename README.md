@@ -15,10 +15,10 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 
 | Version | What changed | Git tag |
 |---|---|---|
-| **0.2.0** (current) | Add songs to playlists from inside the app, lyrics from a file, Bars and Blocks covers, a support link, video off by default, fade-to-black full screen, one replacing backup, and fixes for the notification play button and the Android library folder | `v0.2.0` |
+| **0.1.1** (current) | A new app icon and recording screen, fields that stay above the keyboard, text boxes that scroll past a maximum height, add songs to playlists from inside the app, lyrics from a file, Bars and Blocks covers, a support link, video off by default, fade-to-black full screen, one replacing backup, and fixes for the notification play button and the Android library folder | `v0.1.1` |
 | 0.1.0 | The first shared APK | `v0.1.0` |
 
-Each version has its own notes: [0.2.0](docs/releases/v0.2.0.md) · [0.1.0](docs/releases/v0.1.0.md). APKs are shared outside git (see [Apks/README.md](Apks/README.md)).
+Each version has its own notes: [0.1.1](docs/releases/v0.1.1.md) · [0.1.0](docs/releases/v0.1.0.md). APKs are shared outside git (see [Apks/README.md](Apks/README.md)).
 
 If Sediment helps your music, you can [buy the team a coffee](https://buymeacoffee.com/neuvainnovations). All of it goes to the developers.
 
@@ -139,7 +139,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start. It covers the ground r
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Naming, units, comments, layer rules |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | Append-only log of everything built, decision by decision |
 | [docs/RELEASING.md](docs/RELEASING.md) | Testing and shipping a Play Store release |
-| [docs/releases/](docs/releases/) | Notes for each version (0.1.0, 0.2.0) |
+| [docs/releases/](docs/releases/) | Notes for each version (0.1.0, 0.1.1) |
 | [docs/planning/PRODUCT_PLAN.md](docs/planning/PRODUCT_PLAN.md) | The original product plan |
 | [docs/planning/RECOMMENDATION_ENGINE.md](docs/planning/RECOMMENDATION_ENGINE.md) | On-device personalisation design |
 | [docs/legal/](docs/legal/) | Privacy Policy and Terms of Use (generated from `src/legal/legal-documents.ts`) |

@@ -6,8 +6,9 @@
  */
 
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
 import { COLORS, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 interface NamePromptProps {
@@ -38,7 +39,7 @@ function PromptBody({ title, initialName = '', confirmLabel, maxLength, onConfir
     onClose();
   };
   return (
-    <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoider style={styles.backdrop}>
       <View style={styles.dialog}>
         <Text style={TYPE.sectionTitle}>{title}</Text>
         <TextInput
@@ -62,7 +63,7 @@ function PromptBody({ title, initialName = '', confirmLabel, maxLength, onConfir
           </Pressable>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 

@@ -11,13 +11,14 @@
  */
 
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { analyseLyrics } from '@/engines/lyric-tools';
 import { useTextIdeaActions } from '@/hooks/use-text-idea-actions';
 import { AppButton } from '@/ui/components/app-button';
 import { Card, CardHeader } from '@/ui/components/card';
-import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING, TEXT_BOX_MAX_HEIGHT } from '@/ui/theme';
 
 /** Rhyme letter colours, in order (A, B, C…), repeating after six. */
 const RHYME_COLORS = ['#E8A33D', '#5BA8E0', '#7CC47F', '#D9739B', '#A88BE0', '#4FC1B6'];
@@ -42,7 +43,7 @@ export default function LyricPadScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoider style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <TextInput
           style={styles.input}
@@ -90,7 +91,7 @@ export default function LyricPadScreen() {
           <AppButton label="Save as idea" variant="primary" style={styles.flexButton} isDisabled={!draft.trim()} onPress={() => void saveAsIdeaAsync()} />
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 
@@ -99,6 +100,7 @@ const styles = StyleSheet.create({
   content: { padding: SPACING.lg, gap: SPACING.md, paddingBottom: SPACING.xxl },
   input: {
     minHeight: 200,
+    maxHeight: TEXT_BOX_MAX_HEIGHT, // longer drafts scroll inside the box
     padding: SPACING.md,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surface,

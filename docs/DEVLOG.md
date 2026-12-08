@@ -1012,3 +1012,24 @@ Entry 024's work was committed first (`b84bc5c`) so this entry stands on its own
 **Next**
 - Build the 0.2.0 APK with the `preview` profile and device-test the list above.
 - Tag `v0.2.0` once it's confirmed on a phone, if it wasn't tagged with the commit.
+
+## 2026-12-08 · Entry 030 · Version is 0.1.1; keyboard-friendly typing, capped text boxes, new recording screen and app icon
+
+**Correction to Entry 029:** the version after 0.1.0 is **0.1.1**, not 0.2.0 (the owner wants small steps). `version` is 0.1.1 in `app.json`, `package.json` and `package-lock.json`; `android.versionCode` stays 2. `docs/releases/v0.2.0.md` is now `v0.1.1.md`, and the README, `Apks/README.md`, `docs/ARCHITECTURE.md`, `docs/RELEASING.md` and the `library-folder-service.ts` comments say 0.1.1. The local `v0.2.0` tag (never pushed) is deleted; this commit is tagged `v0.1.1`. Entry 029's "0.2.0" means 0.1.1.
+
+**Done**
+- **Keyboard.** New `src/ui/components/keyboard-avoider.tsx`. The app draws edge to edge, so on Android the window no longer shrinks for the keyboard, and React Native's `KeyboardAvoidingView` was only on for iOS. `KeyboardAvoider` measures its bottom edge in the window when the keyboard shows and pads its bottom by the part the keyboard covers. A scroll view inside then shrinks, and Android scrolls the focused field back into view. It replaces `KeyboardAvoidingView` in capture, the idea page, the lyrics pad, the transpose tool, the name prompt and song details. The add-to-playlist and add-songs sheets and Settings are wrapped too (Settings also gets `keyboardShouldPersistTaps="handled"`).
+- **Capped text boxes.** `TEXT_BOX_MAX_HEIGHT` (330) and `SMALL_TEXT_BOX_MAX_HEIGHT` (150) in `ui/theme.ts`. The idea body, lyrics pad and transpose input use the first; comments and capture notes use the second. Past that height, a box scrolls inside itself. The owner wrote "scroll horizontally"; text wraps, so the box scrolls vertically, which shows every line.
+- **Recording screen** (`src/app/capture.tsx`, audio flow).
+  - Recording: a status pill, a 64 px mono timer, and a live waveform of the last ~4.5 s from the recorder's metering, polled every 100 ms with `recorder.getStatus()`. There is Pause/Resume, and a big red stop button whose ring scales with the level (still with Reduce motion on). An ✕ stops and discards.
+  - Review: the whole recording's waveform with played/unplayed shading, play/pause through `useAudioPlayer` (claims audio focus), a note, and Discard/Save.
+  - New pure helpers in `src/engines/recording-waveform.ts` (`normalizeMeterLevel`, `getLiveBars`, `summarizeLevels`) with tests.
+- **App icon.** The placeholder "A" without a crossbar is replaced: an ember dot (the idea) above four waved sediment layers, the top one edged with the ember accent line, on #07131A. It follows the cover-art brand mark. `scripts/generate-icon.js` renders every asset (icon, favicon, Android adaptive foreground/background/monochrome, splash) with pngjs; the adaptive layers keep the mark inside the centre safe zone.
+
+**Not verified on a phone yet**
+- The keyboard padding on Android (in sheets especially) and on iOS.
+- Metering levels on a real microphone (the waveform shape depends on them).
+- The icon under different launcher masks.
+
+**Next**
+- Build the 0.1.1 APK with the `preview` profile and device-test the list above and Entry 029's list.

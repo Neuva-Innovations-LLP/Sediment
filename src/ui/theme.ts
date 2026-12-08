@@ -68,6 +68,15 @@ export const FONT_FAMILY = {
 /** Thickness of divider lines. */
 export const HAIRLINE_WIDTH = 1;
 
+/**
+ * Tallest a multi-line text box grows (lyrics, notes, chord sheets) before it
+ * scrolls inside itself, so long text never pushes the rest of the screen
+ * (and the keyboard's view of the cursor) out of reach. About 11 lyric lines.
+ */
+export const TEXT_BOX_MAX_HEIGHT = 330;
+/** The same for short multi-line fields, such as a comment. */
+export const SMALL_TEXT_BOX_MAX_HEIGHT = 150;
+
 /** Font sizes. */
 export const FONT_SIZE = {
   caption: 12,

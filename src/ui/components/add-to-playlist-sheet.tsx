@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPlaylistSummariesAsync, type PlaylistSummary } from '@/data/playlist-repository';
 import { addToPlaylistAsync, createPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playlist-service';
 import { AppButton } from '@/ui/components/app-button';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 /** What is being added: an idea's main recording (takeId null) or one take/video. */
@@ -75,7 +76,7 @@ function SheetContent({ target, onClose, onAdded }: { target: PlaylistTarget; on
   };
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoider style={styles.backdrop}>
       <Pressable style={styles.backdropTapArea} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + SPACING.md }]}>
         <Text style={styles.title}>Add to playlist</Text>
@@ -116,7 +117,7 @@ function SheetContent({ target, onClose, onAdded }: { target: PlaylistTarget; on
           <AppButton label="Create" onPress={createAndAddAsync} isDisabled={!newName.trim() || isSaving} />
         </View>
       </View>
-    </View>
+    </KeyboardAvoider>
   );
 }
 

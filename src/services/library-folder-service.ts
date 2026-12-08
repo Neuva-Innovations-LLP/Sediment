@@ -62,7 +62,7 @@ const STARTUP_SYNC_DELAY_MS = 4000;
 /** Save what was written after every few files, so an interrupted sync doesn't start over. */
 const STATE_SAVE_EVERY_FILES = 6;
 /**
- * On the phone: what was last written to the folder. Version 2: before 0.2.0
+ * On the phone: what was last written to the folder. Version 2: before 0.1.1
  * Android syncs couldn't find the "Sediment library" folder by name and wrote
  * into new "Sediment library (n)" folders, so their record doesn't describe
  * the real folder. A new name makes the first sync after updating write
@@ -311,7 +311,7 @@ function getStateFile(): File {
   return new File(Paths.document, STATE_FILE_NAME);
 }
 
-/** Removes the pre-0.2.0 record (see STATE_FILE_NAME). Never throws. */
+/** Removes the pre-0.1.1 record (see STATE_FILE_NAME). Never throws. */
 function deleteOldStateFile(): void {
   try {
     const oldStateFile = new File(Paths.document, OLD_STATE_FILE_NAME);

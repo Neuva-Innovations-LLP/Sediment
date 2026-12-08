@@ -18,6 +18,7 @@ import { addManyToPlaylistAsync, loadAddableRecordingsAsync } from '@/services/p
 import { AppButton } from '@/ui/components/app-button';
 import { CoverArt } from '@/ui/components/cover-art';
 import { Icon } from '@/ui/icons';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 interface AddSongsSheetProps {
@@ -90,7 +91,7 @@ function SheetContent({ playlistId, playlistName, onClose, onAdded }: Omit<AddSo
   };
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoider style={styles.backdrop}>
       <Pressable style={styles.backdropTapArea} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + SPACING.md }]}>
         <View style={styles.header}>
@@ -152,7 +153,7 @@ function SheetContent({ playlistId, playlistName, onClose, onAdded }: Omit<AddSo
           onPress={() => void addAsync()}
         />
       </View>
-    </View>
+    </KeyboardAvoider>
   );
 }
 

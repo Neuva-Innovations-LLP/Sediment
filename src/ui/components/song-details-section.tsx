@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMusicalDetails } from '@/core/musical-details';
@@ -23,7 +23,8 @@ import { describeAudioFormat } from '@/engines/audio-tags';
 import type { AudioMetadata } from '@/services/audio-metadata';
 import { COMMENT_MAX_LENGTH, type SongDetails } from '@/services/fragment-service';
 import { AppButton } from '@/ui/components/app-button';
-import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
+import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SMALL_TEXT_BOX_MAX_HEIGHT, SPACING, TYPE } from '@/ui/theme';
 
 /** One editable detail and the file tag it falls back to. */
 interface DetailField {
@@ -136,7 +137,7 @@ function EditSheet({ initialDetails, note, onClose, onSave }: EditSheetProps) {
     onClose();
   };
   return (
-    <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoider style={styles.backdrop}>
       <Pressable style={styles.backdropTapArea} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + SPACING.md }]}>
         <Text style={TYPE.sectionTitle}>Song details</Text>
@@ -164,7 +165,7 @@ function EditSheet({ initialDetails, note, onClose, onSave }: EditSheetProps) {
           <AppButton label="Save" variant="primary" onPress={save} style={styles.flexButton} />
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 
@@ -200,7 +201,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: FONT_SIZE.body,
   },
-  multilineInput: { minHeight: 88, textAlignVertical: 'top' },
+  multilineInput: { minHeight: 88, maxHeight: SMALL_TEXT_BOX_MAX_HEIGHT, textAlignVertical: 'top' },
   note: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption, lineHeight: 17 },
   sheetButtons: { flexDirection: 'row', gap: SPACING.sm },
   flexButton: { flex: 1 },

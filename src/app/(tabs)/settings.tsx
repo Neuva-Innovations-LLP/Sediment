@@ -46,6 +46,7 @@ import { LinkRow } from '@/ui/components/link-row';
 import { EqualizerPanel } from '@/ui/components/equalizer-panel';
 import { SupportCard } from '@/ui/components/support-card';
 import { ThemePicker } from '@/ui/components/theme-picker';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
 import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, THEME_PREFERENCE, TYPE } from '@/ui/theme';
 
@@ -119,7 +120,8 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <LockableScrollView contentContainerStyle={styles.content}>
+      <KeyboardAvoider style={styles.screen}>
+      <LockableScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={[TYPE.screenTitle, styles.screenTitle]}>Settings</Text>
       {/* 0. Appearance */}
       <Section title="Appearance">
@@ -314,6 +316,7 @@ export default function SettingsScreen() {
         </View>
       </Section>
       </LockableScrollView>
+      </KeyboardAvoider>
     </SafeAreaView>
   );
 }

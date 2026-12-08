@@ -9,7 +9,7 @@
  */
 
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { parseMusicalKey, transposeMusicalKey } from '@/core/musical-details';
 import { getCapoOptions, guessSheetKey, transposeChordSheet, type Spelling } from '@/engines/chord-theory';
@@ -18,7 +18,8 @@ import { AppButton } from '@/ui/components/app-button';
 import { Card } from '@/ui/components/card';
 import { ChoiceChips } from '@/ui/components/choice-chips';
 import { Stepper } from '@/ui/components/stepper';
-import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
+import { KeyboardAvoider } from '@/ui/components/keyboard-avoider';
+import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING, TEXT_BOX_MAX_HEIGHT, TYPE } from '@/ui/theme';
 
 const SPELLINGS: { value: Spelling; label: string }[] = [
   { value: 'common', label: 'Usual' },
@@ -45,7 +46,7 @@ export default function TransposeScreen() {
   })();
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoider style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <TextInput
           style={styles.input}
@@ -98,7 +99,7 @@ export default function TransposeScreen() {
           <Text style={styles.hint}>Chord lines (only chords on the line) and [bracketed] chords are moved; everything else stays as you wrote it.</Text>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
 
@@ -107,6 +108,7 @@ const styles = StyleSheet.create({
   content: { padding: SPACING.lg, gap: SPACING.md, paddingBottom: SPACING.xxl },
   input: {
     minHeight: 160,
+    maxHeight: TEXT_BOX_MAX_HEIGHT, // longer sheets scroll inside the box
     padding: SPACING.md,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surface,
