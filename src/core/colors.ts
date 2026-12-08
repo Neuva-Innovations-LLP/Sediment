@@ -35,3 +35,40 @@ export function getContrastRatio(firstHex: string, secondHex: string): number {
 export function getReadableTextColor(backgroundHex: string, darkText = '#170A03', lightText = '#FFFFFF'): string {
   return getContrastRatio(backgroundHex, darkText) >= getContrastRatio(backgroundHex, lightText) ? darkText : lightText;
 }
+
+/** A colour as hue (0–360), saturation (0–1) and value/brightness (0–1), the model the colour picker uses. */
+export interface HsvColor {
+  hue: number;
+  saturation: number;
+  value: number;
+}
+
+/** HSV → "#rrggbb". Inputs outside their ranges are wrapped (hue) or clamped. */
+export function hsvToHex({ hue, saturation, value }: HsvColor): string {
+  const wrappedHue = ((hue % 360) + 360) % 360;
+  const clampedSaturation = Math.min(Math.max(saturation, 0), 1);
+  const clampedValue = Math.min(Math.max(value, 0), 1);
+  const toChannel = (n: number) => {
+    const k = (n + wrappedHue / 60) % 6;
+    const channel = clampedValue - clampedValue * clampedSaturation * Math.max(0, Math.min(k, 4 - k, 1));
+    return Math.round(channel * 255)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${toChannel(5)}${toChannel(3)}${toChannel(1)}`;
+}
+
+/** "#rrggbb" → HSV. Greys get hue 0. */
+export function hexToHsv(hexColor: string): HsvColor {
+  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(hexColor.slice(start, start + 2), 16) / 255);
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const delta = max - min;
+  let hue = 0;
+  if (delta > 0) {
+    if (max === red) hue = 60 * (((green - blue) / delta) % 6);
+    else if (max === green) hue = 60 * ((blue - red) / delta + 2);
+    else hue = 60 * ((red - green) / delta + 4);
+  }
+  return { hue: (hue + 360) % 360, saturation: max === 0 ? 0 : delta / max, value: max };
+}

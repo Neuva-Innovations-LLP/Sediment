@@ -40,6 +40,15 @@ export interface FragmentRow {
   musical_key?: string | null;
   /** Added in schema v2. Optional so backups made before v2 still read. */
   tempo_bpm?: number | null;
+  /** Added in schema v5 (song details). Optional so older backups still read. */
+  artist?: string | null;
+  album?: string | null;
+  release_year?: string | null;
+  genre?: string | null;
+  composer?: string | null;
+  /** Added in schema v6. Optional so older backups still read. */
+  album_artist?: string | null;
+  comment?: string | null;
 }
 
 /** Raw row of the `takes` table (schema v3). */
@@ -103,6 +112,13 @@ export function rowToFragment(row: FragmentRow): Fragment {
     isImported: row.is_imported === 1,
     musicalKey: row.musical_key ?? null,
     tempoBpm: row.tempo_bpm ?? null,
+    artist: row.artist ?? null,
+    album: row.album ?? null,
+    releaseYear: row.release_year ?? null,
+    genre: row.genre ?? null,
+    composer: row.composer ?? null,
+    albumArtist: row.album_artist ?? null,
+    comment: row.comment ?? null,
   };
 }
 
@@ -126,6 +142,13 @@ export function fragmentToRow(fragment: Fragment): FragmentRow {
     is_imported: fragment.isImported ? 1 : 0,
     musical_key: fragment.musicalKey,
     tempo_bpm: fragment.tempoBpm,
+    artist: fragment.artist,
+    album: fragment.album,
+    release_year: fragment.releaseYear,
+    genre: fragment.genre,
+    composer: fragment.composer,
+    album_artist: fragment.albumArtist,
+    comment: fragment.comment,
   };
 }
 
@@ -236,6 +259,13 @@ export const FRAGMENT_COLUMN_NAMES: Record<keyof Fragment, keyof FragmentRow> = 
   isImported: 'is_imported',
   musicalKey: 'musical_key',
   tempoBpm: 'tempo_bpm',
+  artist: 'artist',
+  album: 'album',
+  releaseYear: 'release_year',
+  genre: 'genre',
+  composer: 'composer',
+  albumArtist: 'album_artist',
+  comment: 'comment',
 };
 
 /**

@@ -7,6 +7,7 @@
  * - applies the dark theme to every screen header
  * - shows the welcome / agreement screen until the user accepts the Privacy Policy and Terms
  * - holds the app-wide music player, so playback continues across screens
+ * - keeps the library folder (Settings) up to date in the background
  * - opens the resurface screen when the user taps the daily Tide notification
  */
 
@@ -19,6 +20,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { DATABASE_NAME, migrateDatabaseAsync } from '@/data/database';
 import { LegalConsentProvider, useLegalConsent } from '@/hooks/use-legal-consent';
+import { useLibraryFolderSync } from '@/hooks/use-library-folder-sync';
 import { MusicPlayerProvider } from '@/hooks/use-music-player';
 import { applyAudioModeAsync } from '@/services/audio-session';
 import { configureNotificationHandler, isTideNotification } from '@/services/tide-notifications';
@@ -37,7 +39,7 @@ export default function RootLayout() {
 
   return (
     <Suspense fallback={<LoadingScreen />}>
-      <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDatabaseAsync} useSuspense>
+      <SQLiteProvider databaseName={DATABASE_NAME} options={{ enableChangeListener: true }} onInit={migrateDatabaseAsync} useSuspense>
         <StatusBar style={IS_LIGHT_THEME ? 'dark' : 'light'} />
         <LegalConsentProvider>
           <MusicPlayerProvider>
@@ -55,6 +57,7 @@ export default function RootLayout() {
  */
 function AppNavigator() {
   const { hasAccepted } = useLegalConsent();
+  useLibraryFolderSync();
   if (hasAccepted === null) return <LoadingScreen />;
 
   return (
@@ -77,6 +80,11 @@ function AppNavigator() {
             <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
             <Stack.Screen name="stems/[fragmentId]" options={{ title: 'Stems' }} />
             <Stack.Screen name="playlists/[playlistId]" options={{ title: '' }} />
+            <Stack.Screen name="tool/tuner" options={{ title: 'Tuner' }} />
+            <Stack.Screen name="tool/metronome" options={{ title: 'Metronome' }} />
+            <Stack.Screen name="tool/chords" options={{ title: 'Chords & keys' }} />
+            <Stack.Screen name="tool/transpose" options={{ title: 'Transpose' }} />
+            <Stack.Screen name="tool/lyrics" options={{ title: 'Lyric pad' }} />
             <Stack.Screen name="about" options={{ title: 'About' }} />
             <Stack.Screen name="licenses" options={{ title: 'Open-source licences' }} />
           </Stack.Protected>

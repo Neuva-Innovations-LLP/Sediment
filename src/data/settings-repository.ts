@@ -8,6 +8,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { DEFAULT_TIDE_HOUR, DEFAULT_TIDE_MINUTE } from '@/core/constants';
+import { DEFAULT_EQUALIZER, normalizeEqualizer, type EqualizerSettings } from '@/engines/equalizer';
 
 /** Every setting the app stores, with its value type. */
 export interface AppSettings {
@@ -17,14 +18,21 @@ export interface AppSettings {
   tideMinute: number;
   /** Whether the daily Tide notification is on. */
   isTideEnabled: boolean;
-  /** URI of the folder the user picked for backups (null = use the share sheet). */
+  /**
+   * URI of the folder the user picked (null = none). It holds the always-current
+   * library copy, and backups are written there instead of the share sheet.
+   */
   backupFolderUri: string | null;
+  /** Epoch ms the library folder was last brought up to date (null = never). */
+  lastFolderSyncAt: number | null;
   /** Epoch ms of the last successful backup (null = never). */
   lastBackupAt: number | null;
   /** Effective date of the legal documents the user agreed to (null = not yet). A newer date asks again. */
   acceptedLegalVersion: string | null;
   /** Epoch ms when they agreed. Kept on the phone only, as the user's own record. */
   acceptedLegalAt: number | null;
+  /** Equaliser from Settings, used when saving a new version of a recording. */
+  equalizer: EqualizerSettings;
 }
 
 /** Values used when a setting has never been saved. */
@@ -33,9 +41,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tideMinute: DEFAULT_TIDE_MINUTE,
   isTideEnabled: true,
   backupFolderUri: null,
+  lastFolderSyncAt: null,
   lastBackupAt: null,
   acceptedLegalVersion: null,
   acceptedLegalAt: null,
+  equalizer: DEFAULT_EQUALIZER,
 };
 
 /** Database key for each setting (snake_case, per conventions). */
@@ -44,9 +54,11 @@ const SETTING_KEYS: Record<keyof AppSettings, string> = {
   tideMinute: 'tide_minute',
   isTideEnabled: 'is_tide_enabled',
   backupFolderUri: 'backup_folder_uri',
+  lastFolderSyncAt: 'last_folder_sync_at',
   lastBackupAt: 'last_backup_at',
   acceptedLegalVersion: 'accepted_legal_version',
   acceptedLegalAt: 'accepted_legal_at',
+  equalizer: 'equalizer',
 };
 
 /** Loads all settings, filling gaps with defaults. Unreadable values fall back to the default too. */
@@ -64,6 +76,8 @@ export async function getSettingsAsync(database: SQLiteDatabase): Promise<AppSet
       // A corrupted value must never stop the app from opening; keep the default.
     }
   }
+  // Stored JSON of the wrong shape must not reach the audio code.
+  settings.equalizer = normalizeEqualizer(settings.equalizer);
   return settings;
 }
 

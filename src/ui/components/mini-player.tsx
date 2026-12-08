@@ -6,12 +6,11 @@
  * Now Playing. Hidden when the queue is empty.
  */
 
-import { useAudioPlaylistStatus } from 'expo-audio';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAudioMetadata } from '@/hooks/use-audio-metadata';
-import { useCurrentTrack, useMusicPlayer, usePlaybackProgress } from '@/hooks/use-music-player';
+import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, useMusicStatus } from '@/hooks/use-music-player';
 import { CoverArt } from '@/ui/components/cover-art';
 import { Icon } from '@/ui/icons';
 import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
@@ -19,7 +18,7 @@ import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 /** Mini-player; renders nothing when nothing is queued. */
 export function MiniPlayer() {
   const player = useMusicPlayer();
-  const status = useAudioPlaylistStatus(player.playlist);
+  const status = useMusicStatus();
   const { track } = useCurrentTrack();
   const progress = usePlaybackProgress();
   const fileMetadata = useAudioMetadata(track?.audioPath);
@@ -40,7 +39,7 @@ export function MiniPlayer() {
           {track.title}
         </Text>
         <Text style={styles.subtitle} numberOfLines={1}>
-          {fileMetadata?.artist ?? track.subtitle ?? player.contextLabel ?? 'Sediment'}
+          {track.artist ?? fileMetadata?.artist ?? track.subtitle ?? player.contextLabel ?? 'Sediment'}
         </Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause' : 'Play'} onPress={player.togglePlayPause} hitSlop={10} style={styles.control}>

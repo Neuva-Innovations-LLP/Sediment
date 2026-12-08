@@ -5,7 +5,9 @@
  *
  * Export goes to the folder the user picked once (e.g. a Google Drive / iCloud
  * Drive / Syncthing folder: their sync app moves it, Sediment never touches the
- * network), or to the system share sheet when no folder is set.
+ * network), or to the system share sheet when no folder is set. The same
+ * folder also holds the always-current library copy
+ * (library-folder-service.ts).
  *
  * Restore MERGES: ideas, takes and playlists already on the phone (same id) are kept as
  * they are, only missing ones are added. Nothing on the phone is ever overwritten.
@@ -38,8 +40,8 @@ import {
 import { getAllTakesAsync, getTakeAsync, insertTakeAsync } from '@/data/take-repository';
 import { getSettingsAsync, setSettingAsync } from '@/data/settings-repository';
 
-import { readAudioBytesAsync, writeAudioBytes } from './audio-storage';
-import { createBackupFileName, packBackup, unpackBackup } from './backup-format';
+import { readAudioBytesAsync, writeAudioBytesAsync } from './audio-storage';
+import { createBackupFileName, packBackup, unpackBackup, type BackupContents } from './backup-format';
 
 /** Where an export ended up. */
 export type ExportResult = { destination: 'folder'; fileName: string } | { destination: 'share_sheet'; fileName: string };
@@ -90,13 +92,14 @@ export async function exportBackupAsync(database: SQLiteDatabase): Promise<Expor
   if (settings.backupFolderUri) {
     // Write straight into the user's chosen folder.
     const backupFile = new Directory(settings.backupFolderUri).createFile(fileName, 'application/zip');
-    backupFile.write(zipBytes);
+    // write() is asynchronous: wait, so the backup is complete before it's reported as saved.
+    await backupFile.write(zipBytes);
     exportResult = { destination: 'folder', fileName };
   } else {
     // No folder chosen: write to cache and let the user pick where it goes.
     const cacheFile = new File(Paths.cache, fileName);
     cacheFile.create({ overwrite: true });
-    cacheFile.write(zipBytes);
+    await cacheFile.write(zipBytes);
     await Sharing.shareAsync(cacheFile.uri, { mimeType: 'application/zip', dialogTitle: 'Save your Sediment backup' });
     exportResult = { destination: 'share_sheet', fileName };
   }
@@ -130,9 +133,14 @@ export async function clearBackupFolderAsync(database: SQLiteDatabase): Promise<
 export async function restoreBackupAsync(database: SQLiteDatabase): Promise<RestoreResult | null> {
   const pickResult = await File.pickFileAsync({ mimeTypes: ['application/zip', 'application/octet-stream'] });
   if (pickResult.canceled) return null;
+  return mergeBackupContentsAsync(database, unpackBackup(await pickResult.result.bytes()));
+}
 
-  const backupContents = unpackBackup(await pickResult.result.bytes());
-
+/**
+ * Merges backup contents (from a ZIP or a library folder) into the app.
+ * Only what's missing on the phone is added; nothing is overwritten.
+ */
+export async function mergeBackupContentsAsync(database: SQLiteDatabase, backupContents: BackupContents): Promise<RestoreResult> {
   let addedCount = 0;
   let skippedCount = 0;
   let addedTakeCount = 0;
@@ -147,7 +155,7 @@ export async function restoreBackupAsync(database: SQLiteDatabase): Promise<Rest
       const audioBytes = backupContents.audioBytesByFragmentId.get(fragmentRow.id);
       // Re-derive the path on this phone; never trust a path from a file.
       const audioFileName = backupContents.audioFileNameByFragmentId?.get(fragmentRow.id) ?? getOriginalAudioFileName();
-      restoredFragment.audioPath = audioBytes ? writeAudioBytes(audioBytes, fragmentRow.id, audioFileName) : null;
+      restoredFragment.audioPath = audioBytes ? await writeAudioBytesAsync(audioBytes, fragmentRow.id, audioFileName) : null;
       await insertFragmentAsync(database, restoredFragment);
       addedCount += 1;
     }
@@ -166,7 +174,7 @@ export async function restoreBackupAsync(database: SQLiteDatabase): Promise<Rest
       if (!takeBytes || !takeFileName) continue;
       const restoredTake = rowToTake(takeRow);
       // Re-derive the path on this phone; never trust a path from a file.
-      restoredTake.audioPath = writeAudioBytes(takeBytes, takeRow.fragment_id, takeFileName);
+      restoredTake.audioPath = await writeAudioBytesAsync(takeBytes, takeRow.fragment_id, takeFileName);
       await insertTakeAsync(database, restoredTake);
       addedTakeCount += 1;
     }

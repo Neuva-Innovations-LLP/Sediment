@@ -1,6 +1,6 @@
 # Sediment Terms of Use
 
-Effective 2026-12-04
+Effective 2026-12-08
 
 ## Agreement
 
@@ -22,7 +22,7 @@ These terms cover your use of the official app from the store. The Apache Licens
 
 ## Backups are your responsibility
 
-Sediment stores everything on your phone only. If the phone is lost, reset or broken, or the app is uninstalled, your ideas are gone unless you made a backup. Back up regularly.
+Sediment stores everything on your phone unless you pick a library folder or make a backup. If the phone is lost, reset or broken, or the app is uninstalled, your ideas are gone unless they are in a library folder or backup. Use one, and check now and then that it is up to date.
 
 ## No warranty
 

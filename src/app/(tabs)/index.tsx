@@ -24,6 +24,7 @@ import { countFragmentsByLayer, getVisibleSurfaceFragments } from '@/engines/sin
 import { useFocusData } from '@/hooks/use-focus-data';
 import { purgeExpiredReleasedAsync } from '@/services/fragment-service';
 import { AppButton } from '@/ui/components/app-button';
+import { Card } from '@/ui/components/card';
 import { FragmentRow } from '@/ui/components/fragment-row';
 import { SinkColumn } from '@/ui/components/sink-column';
 import { Icon } from '@/ui/icons';
@@ -91,7 +92,7 @@ export default function SinkScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.card}>
+        <Card>
           <View style={styles.cardHeader}>
             <Text style={TYPE.sectionTitle}>The sink</Text>
             <Text style={styles.cardMeta}>{sinkData ? `${sinkData.sinkingCount} resting` : ' '}</Text>
@@ -104,7 +105,7 @@ export default function SinkScreen() {
             accessibilityHint="Brings up three old ideas"
             isDisabled={!sinkData || sinkData.sinkingCount === 0}
           />
-        </View>
+        </Card>
 
         <Pressable
           accessibilityRole="button"
@@ -174,7 +175,6 @@ const styles = StyleSheet.create({
   writeLine: { height: 3, borderRadius: 2, backgroundColor: COLORS.textSecondary },
   captureTitle: { color: COLORS.textPrimary, fontSize: FONT_SIZE.title, fontWeight: '800', letterSpacing: -0.4 },
   captureHint: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1 },
-  card: { backgroundColor: COLORS.surface, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.md },
   cardHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   cardMeta: { color: COLORS.textSecondary, fontSize: FONT_SIZE.caption + 1 },
   workbenchRow: {

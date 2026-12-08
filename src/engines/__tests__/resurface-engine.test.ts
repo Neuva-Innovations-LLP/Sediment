@@ -155,6 +155,13 @@ describe('pickTideFragment / pickDiveFragments', () => {
 });
 
 describe('decisions', () => {
+  it('releases the original on combine, even with a full Workbench (it joins another idea)', () => {
+    expect(applyDecision(makeFragment(), 'combine', NOW_MS, WORKBENCH_CAPACITY)).toEqual({
+      isAllowed: true,
+      patch: { state: 'released', releasedAt: NOW_MS },
+    });
+  });
+
   it('showing a card schedules a no-penalty retry in a week', () => {
     const fragment = makeFragment({ surfaceCount: 1 });
     expect(getShownPatch(fragment, NOW_MS)).toEqual({

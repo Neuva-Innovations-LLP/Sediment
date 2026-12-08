@@ -58,6 +58,16 @@ export interface Fragment {
   musicalKey: string | null;
   /** Tempo in beats per minute, if the user set one. */
   tempoBpm: number | null;
+  /** Song details the user typed (schema v5). Shown in place of the recording file's own tags. */
+  artist: string | null;
+  album: string | null;
+  /** As typed: "2024" or a full date. */
+  releaseYear: string | null;
+  genre: string | null;
+  composer: string | null;
+  /** Schema v6: album artist and a free comment, edited with the song details. */
+  albumArtist: string | null;
+  comment: string | null;
 }
 
 /**

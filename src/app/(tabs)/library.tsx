@@ -6,6 +6,8 @@
  * - Playlists: the user's own, as a grid of covers, plus "New playlist".
  * - Songs: every idea that has a title and a recording, A to Z, with Shuffle.
  *   Untitled hums stay in the Sink; giving an idea a title adds it here.
+ *   "Add audio files" brings in songs from the phone's storage (the same
+ *   import as Settings: tags give the title, key and tempo).
  * Tapping anything starts the shared music player; the mini-player appears
  * above the tabs.
  */
@@ -19,6 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { useCurrentTrack, useMusicPlayer } from '@/hooks/use-music-player';
 import { loadLibraryAsync, loadStationTracksAsync, STATIONS, type Station } from '@/services/music-library';
+import { importAudioFilesAsync, type ImportResult } from '@/services/import-service';
 import { createPlaylistAsync, PLAYLIST_NAME_MAX_LENGTH } from '@/services/playlist-service';
 import { AppButton } from '@/ui/components/app-button';
 import { CoverArt } from '@/ui/components/cover-art';
@@ -38,6 +41,7 @@ export default function LibraryScreen() {
   const loadAsync = useCallback(() => loadLibraryAsync(database), [database]);
   const { data: library, reloadAsync } = useFocusData(loadAsync);
   const [isNamingPlaylist, setIsNamingPlaylist] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
 
   const gridCoverSize = (windowWidth - SPACING.lg * 2 - SPACING.md) / 2;
 
@@ -54,6 +58,23 @@ export default function LibraryScreen() {
     const playlist = await createPlaylistAsync(database, name);
     await reloadAsync();
     router.push({ pathname: '/playlists/[playlistId]', params: { playlistId: playlist.id } });
+  };
+
+  const addAudioFilesAsync = async () => {
+    if (isImporting) return;
+    setIsImporting(true);
+    try {
+      const importResult = await importAudioFilesAsync(database);
+      if (importResult) {
+        await reloadAsync();
+        Alert.alert('Added to your library', describeImport(importResult));
+      }
+    } catch (caughtError) {
+      console.warn('[library] adding files failed:', caughtError);
+      Alert.alert('Couldn’t add files', 'That didn’t work. Try again.');
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const songs = library?.songs ?? [];
@@ -121,10 +142,22 @@ export default function LibraryScreen() {
         <View style={styles.songsHeader}>
           <Text style={TYPE.sectionTitle}>Songs</Text>
           {songs.length > 0 && <Text style={styles.count}>{songs.length}</Text>}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add audio files from this phone"
+            disabled={isImporting}
+            onPress={() => void addAudioFilesAsync()}
+            hitSlop={8}
+            style={({ pressed }) => [styles.addFiles, (pressed || isImporting) && styles.pressed]}
+          >
+            <Icon name="plus" size={18} color={COLORS.accent} />
+            <Text style={styles.addFilesText}>{isImporting ? 'Adding…' : 'Add audio files'}</Text>
+          </Pressable>
         </View>
         {songs.length === 0 ? (
           <Text style={styles.emptyText}>
-            Give an idea a title and it shows up here as a song. Untitled hums stay in the sink until they come back.
+            Give an idea a title and it shows up here as a song, or add audio files from your phone. Untitled hums stay in the
+            sink until they come back.
           </Text>
         ) : (
           <>
@@ -165,6 +198,16 @@ export default function LibraryScreen() {
   );
 }
 
+/** "Added 3 songs." plus any files that failed and why. */
+function describeImport(importResult: ImportResult): string {
+  const lines = [importResult.importedCount === 1 ? 'Added 1 song.' : `Added ${importResult.importedCount} songs.`];
+  if (importResult.failedFiles.length > 0) {
+    lines.push('', 'Not added:');
+    for (const failedFile of importResult.failedFiles) lines.push(`• ${failedFile.fileName}: ${failedFile.reason}`);
+  }
+  return lines.join('\n');
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl },
@@ -189,6 +232,8 @@ const styles = StyleSheet.create({
   gridMeta: { color: COLORS.textMuted, fontSize: FONT_SIZE.caption },
   songsHeader: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.sm, marginTop: SPACING.lg, marginBottom: SPACING.md },
   count: { color: COLORS.textMuted, fontSize: FONT_SIZE.body },
+  addFiles: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'center' },
+  addFilesText: { color: COLORS.accent, fontSize: FONT_SIZE.body, fontWeight: '600' },
   songActions: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.sm },
   flexButton: { flex: 1 },
   songList: { borderTopWidth: HAIRLINE_WIDTH, borderTopColor: COLORS.border, paddingTop: SPACING.xs },

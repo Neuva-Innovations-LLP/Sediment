@@ -27,11 +27,23 @@ export async function insertPlaylistAsync(database: SQLiteDatabase, playlist: Pl
   ]);
 }
 
-/** Every playlist, newest first, with item counts. */
+/**
+ * Every playlist, newest first, with item counts. Counts only items that can
+ * still play, by the same rule as engines/playlist-order.ts: an item whose idea
+ * was released (kept 30 days for restoring), whose take was deleted, or whose
+ * idea has no main recording is not counted, so the Library's number matches
+ * what the playlist page shows.
+ */
 export async function getPlaylistSummariesAsync(database: SQLiteDatabase): Promise<PlaylistSummary[]> {
   const rows = await database.getAllAsync<PlaylistRow & { item_count: number }>(
-    `SELECT playlists.*, COUNT(playlist_items.id) AS item_count
-     FROM playlists LEFT JOIN playlist_items ON playlist_items.playlist_id = playlists.id
+    `SELECT playlists.*,
+       COUNT(CASE WHEN fragments.state != 'released'
+                   AND ((playlist_items.take_id IS NULL AND fragments.audio_path IS NOT NULL) OR takes.id IS NOT NULL)
+                  THEN 1 END) AS item_count
+     FROM playlists
+     LEFT JOIN playlist_items ON playlist_items.playlist_id = playlists.id
+     LEFT JOIN fragments ON fragments.id = playlist_items.fragment_id
+     LEFT JOIN takes ON takes.id = playlist_items.take_id
      GROUP BY playlists.id ORDER BY playlists.created_at DESC`
   );
   return rows.map((row) => ({ ...rowToPlaylist(row), itemCount: row.item_count }));

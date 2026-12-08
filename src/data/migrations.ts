@@ -117,6 +117,27 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist ON playlist_items (playlist_id, position);
     `,
   },
+  {
+    version: 5,
+    description: 'song details (artist, album, year, genre, composer) on fragments',
+    sql: `
+      -- Typed by the user on the idea page; shown in place of the file's own tags.
+      ALTER TABLE fragments ADD COLUMN artist TEXT;
+      ALTER TABLE fragments ADD COLUMN album TEXT;
+      ALTER TABLE fragments ADD COLUMN release_year TEXT;
+      ALTER TABLE fragments ADD COLUMN genre TEXT;
+      ALTER TABLE fragments ADD COLUMN composer TEXT;
+    `,
+  },
+  {
+    version: 6,
+    description: 'album artist and comment on fragments',
+    sql: `
+      -- Edited with the other song details and written into the audio file's tags.
+      ALTER TABLE fragments ADD COLUMN album_artist TEXT;
+      ALTER TABLE fragments ADD COLUMN comment TEXT;
+    `,
+  },
 ];
 
 /** Latest schema version the app knows about. */

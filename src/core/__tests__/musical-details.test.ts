@@ -13,6 +13,7 @@ import {
   formatShortKey,
   parseMusicalKey,
   parseTaggedKey,
+  formatTaggedKey,
   TAP_TEMPO_RESET_MS,
 } from '@/core/musical-details';
 
@@ -94,5 +95,19 @@ describe('parseTaggedKey', () => {
     expect(parseTaggedKey('A dorian')).toBeNull();
     expect(parseTaggedKey('')).toBeNull();
     expect(parseTaggedKey(null)).toBeNull();
+  });
+});
+
+describe('formatTaggedKey', () => {
+  it('writes the short ASCII form that parseTaggedKey reads back', () => {
+    expect(formatTaggedKey('A minor')).toBe('Am');
+    expect(formatTaggedKey('F♯ major')).toBe('F#');
+    expect(formatTaggedKey('B♭ minor')).toBe('Bbm');
+    for (const key of ['C major', 'E♭ minor', 'A♭ major']) expect(parseTaggedKey(formatTaggedKey(key))).toBe(key);
+  });
+
+  it('returns null for anything it does not recognise', () => {
+    expect(formatTaggedKey(null)).toBeNull();
+    expect(formatTaggedKey('A dorian')).toBeNull();
   });
 });

@@ -2,9 +2,12 @@
  * app/(tabs)/settings.tsx
  *
  * Settings, in six sections:
- * 0. Appearance: colour theme and accent (applying restarts the app).
+ * 0. Appearance: colour theme, accent and cover style (applying restarts the app).
+ * 0b. Equaliser: five bands and presets, used when saving a new version of a recording.
  * 1. Daily Tide: on/off and time (30-minute steps).
- * 2. Backup: back up now, choose a backup folder, restore from a backup ZIP.
+ * 2. Library folder & backup: pick a folder (e.g. in Google Drive) that always
+ *    holds a full copy of the library, back up a ZIP now, restore from a ZIP
+ *    or from a library folder.
  * 3. Import: bring in old voice memos (they keep their original dates).
  * 4. Released ideas: restorable for 30 days.
  * 5. About: a short privacy summary and links to the legal documents.
@@ -13,7 +16,7 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatClockTime, formatRelativeAge } from '@/core/labels';
@@ -28,14 +31,19 @@ import {
   clearBackupFolderAsync,
   exportBackupAsync,
   restoreBackupAsync,
+  type RestoreResult,
 } from '@/services/backup-service';
 import { importAudioFilesAsync, type ImportResult } from '@/services/import-service';
+import { LIBRARY_FOLDER_NAME, restoreFromLibraryFolderAsync, syncLibraryFolderAsync, type FolderSyncResult } from '@/services/library-folder-service';
+import { setLiveEqualizer } from '@/services/music-output';
 import { applyThemePreferenceAsync } from '@/services/theme-preference';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
 import { AppButton } from '@/ui/components/app-button';
 import { FragmentRow } from '@/ui/components/fragment-row';
 import { LinkRow } from '@/ui/components/link-row';
+import { EqualizerPanel } from '@/ui/components/equalizer-panel';
 import { ThemePicker } from '@/ui/components/theme-picker';
+import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING, THEME_PREFERENCE, TYPE } from '@/ui/theme';
 
 /** Step used by the Tide time − / + buttons. */
@@ -98,7 +106,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <LockableScrollView contentContainerStyle={styles.content}>
         <Text style={[TYPE.screenTitle, styles.screenTitle]}>Settings</Text>
       {/* 0. Appearance */}
       <Section title="Appearance">
@@ -122,6 +130,25 @@ export default function SettingsScreen() {
         )}
       </Section>
 
+      {/* 0b. Equaliser */}
+      <Section title="Equaliser">
+        <Text style={styles.hint}>
+          Shapes the music player as you listen (Library, playlists, stations), and new versions you save with Save as new song.
+          Your files are never changed.
+        </Text>
+        <EqualizerPanel
+          value={settings.equalizer}
+          onLiveChange={setLiveEqualizer}
+          onChange={(equalizer) =>
+            void (async () => {
+              setLiveEqualizer(equalizer);
+              await setSettingAsync(database, 'equalizer', equalizer);
+              await reloadAsync();
+            })()
+          }
+        />
+      </Section>
+
       {/* 1. Daily Tide */}
       <Section title="Daily Tide">
         <View style={styles.settingRow}>
@@ -142,15 +169,61 @@ export default function SettingsScreen() {
         )}
       </Section>
 
-      {/* 2. Backup */}
-      <Section title="Backup">
+      {/* 2. Library folder & backup */}
+      <Section title="Library folder & backup">
+        {settings.backupFolderUri ? (
+          <Text style={styles.hint}>
+            Your songs, recordings, videos, lyrics, playlists and details are kept in {describeFolder(settings.backupFolderUri)} › {LIBRARY_FOLDER_NAME}
+            {settings.lastFolderSyncAt ? `, last updated ${formatRelativeAge(settings.lastFolderSyncAt, nowMs)}` : ''}. Changes are copied
+            there by themselves a few seconds after you make them.
+          </Text>
+        ) : (
+          <Text style={styles.hint}>
+            Pick a folder, for example in Google Drive, OneDrive, Dropbox or iCloud Drive, and Sediment keeps your whole library there:
+            every song, recording and video, your lyrics, playlists and details, updated by itself after each change.
+          </Text>
+        )}
+        <View style={styles.buttonRow}>
+          <AppButton
+            label={busyAction === 'folder' ? 'Copying…' : settings.backupFolderUri ? 'Change folder' : 'Choose folder'}
+            variant={settings.backupFolderUri ? 'secondary' : 'primary'}
+            isDisabled={busyAction !== null}
+            onPress={() =>
+              runActionAsync('folder', async () => {
+                if (!(await chooseBackupFolderAsync(database))) return;
+                showFolderSyncResult(await syncLibraryFolderAsync(database));
+              })
+            }
+            style={styles.flexButton}
+          />
+          {settings.backupFolderUri && (
+            <AppButton
+              label={busyAction === 'sync' ? 'Updating…' : 'Update now'}
+              isDisabled={busyAction !== null}
+              onPress={() => runActionAsync('sync', async () => showFolderSyncResult(await syncLibraryFolderAsync(database)))}
+              style={styles.flexButton}
+            />
+          )}
+        </View>
+        {settings.backupFolderUri && (
+          <AppButton
+            label="Stop using this folder"
+            variant="ghost"
+            isDisabled={busyAction !== null}
+            onPress={() => runActionAsync('folder', () => clearBackupFolderAsync(database))}
+          />
+        )}
         <Text style={styles.hint}>
-          {settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}.` : 'No backups yet.'} A backup is a
-          ZIP of your audio files and text that you can open without Sediment.
+          Sediment still keeps its working copy on this phone, so everything plays and records offline. The app that owns the folder
+          does the uploading; Sediment never goes online.
+        </Text>
+
+        <Text style={styles.hint}>
+          {settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}.` : 'No backups yet.'} A backup is one
+          ZIP of the same files, {settings.backupFolderUri ? 'saved in the folder above' : 'to save or send wherever you like'}.
         </Text>
         <AppButton
           label={busyAction === 'export' ? 'Backing up…' : 'Back up now'}
-          variant="primary"
           isDisabled={busyAction !== null}
           onPress={() =>
             runActionAsync('export', async () => {
@@ -159,44 +232,20 @@ export default function SettingsScreen() {
             })
           }
         />
-        <Text style={styles.hint}>
-          {settings.backupFolderUri
-            ? `Saving to ${describeFolder(settings.backupFolderUri)}`
-            : 'Pick a folder once and backups go straight there. If Google Drive, iCloud Drive or Syncthing syncs that folder, you get an off-phone copy without Sediment going online.'}
-        </Text>
         <View style={styles.buttonRow}>
           <AppButton
-            label={settings.backupFolderUri ? 'Change folder' : 'Choose folder'}
+            label={busyAction === 'restore' ? 'Restoring…' : 'Restore a backup'}
             isDisabled={busyAction !== null}
-            onPress={() => runActionAsync('folder', async () => void (await chooseBackupFolderAsync(database)))}
+            onPress={() => runActionAsync('restore', async () => showRestoreResult(await restoreBackupAsync(database)))}
             style={styles.flexButton}
           />
-          {settings.backupFolderUri && (
-            <AppButton
-              label="Use share sheet"
-              variant="ghost"
-              onPress={() => runActionAsync('folder', () => clearBackupFolderAsync(database))}
-              style={styles.flexButton}
-            />
-          )}
+          <AppButton
+            label={busyAction === 'restore-folder' ? 'Restoring…' : 'Restore a folder'}
+            isDisabled={busyAction !== null}
+            onPress={() => runActionAsync('restore-folder', async () => showRestoreResult(await restoreFromLibraryFolderAsync(database)))}
+            style={styles.flexButton}
+          />
         </View>
-        <AppButton
-          label={busyAction === 'restore' ? 'Restoring…' : 'Restore from a backup'}
-          isDisabled={busyAction !== null}
-          onPress={() =>
-            runActionAsync('restore', async () => {
-              const restoreResult = await restoreBackupAsync(database);
-              if (restoreResult) {
-                Alert.alert(
-                  'Restored',
-                  `Added ${restoreResult.addedCount} ideas` +
-                    (restoreResult.addedTakeCount > 0 ? ` and ${restoreResult.addedTakeCount} extra recordings` : '') +
-                    `. Skipped ${restoreResult.skippedCount} already on this phone.`
-                );
-              }
-            })
-          }
-        />
       </Section>
 
       {/* 3. Import */}
@@ -240,7 +289,7 @@ export default function SettingsScreen() {
           <LinkRow label="Privacy Policy" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'privacy' } })} />
         </View>
       </Section>
-      </ScrollView>
+      </LockableScrollView>
     </SafeAreaView>
   );
 }
@@ -267,6 +316,26 @@ function describeImportResult(importResult: ImportResult): string {
     for (const failedFile of importResult.failedFiles) lines.push(`• ${failedFile.fileName}: ${failedFile.reason}`);
   }
   return lines.join('\n');
+}
+
+/** Tells the user what an "Update now" or a first copy did. */
+function showFolderSyncResult(syncResult: FolderSyncResult | null): void {
+  if (!syncResult) return;
+  const changed = syncResult.writtenCount + syncResult.deletedCount;
+  const lines = [changed === 0 ? 'The folder was already up to date.' : `Copied ${syncResult.writtenCount} files and removed ${syncResult.deletedCount}.`];
+  if (syncResult.missingCount > 0) lines.push(`${syncResult.missingCount} recordings are missing on this phone and could not be copied.`);
+  Alert.alert('Library folder', lines.join('\n'));
+}
+
+/** Tells the user what a restore added. Nothing for a cancelled picker. */
+function showRestoreResult(restoreResult: RestoreResult | null): void {
+  if (!restoreResult) return;
+  Alert.alert(
+    'Restored',
+    `Added ${restoreResult.addedCount} ideas` +
+      (restoreResult.addedTakeCount > 0 ? ` and ${restoreResult.addedTakeCount} extra recordings` : '') +
+      `. Skipped ${restoreResult.skippedCount} already on this phone.`
+  );
 }
 
 /** Shortens a folder URI to its last readable segment for display. */

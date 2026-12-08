@@ -6,45 +6,74 @@
  * full Now Playing screen. Library, playlists and stations all start playback
  * through it.
  *
- * Built on expo-audio's native AudioPlaylist, which moves to the next track
- * natively. The queue therefore keeps going with the screen off, even while
- * JavaScript is paused in the background.
- * - Shuffle reorders the queue in JS with the current track kept first, then
- *   reloads the native playlist and returns to the same position.
- * - Repeat maps to the playlist's loop mode.
- * - Speed uses the playlist's playback rate, which keeps pitch. (Pitch shifts
- *   live in the practice tools on an idea's page; the native playlist can't do them.)
+ * Built on react-native-audio-api (DEVLOG 022), so the sound can go through
+ * the live equaliser (services/music-output.ts):
+ *   Audio tag (streams the current file) → equaliser → volume → speaker.
+ * - The provider renders one invisible <Audio> tag whose source is the current
+ *   track. Moving to another track changes the source; each load is routed
+ *   through the equaliser and, if playback is wanted, started.
+ * - At the end of a track JS picks the next one (repeat all wraps round;
+ *   repeat one loops the file natively). The lock-screen notification runs a
+ *   foreground service on Android, so JS keeps running with the screen off.
+ * - Shuffle reorders the queue in JS with the current track kept first.
+ * - Speed keeps pitch (the library's time-stretch).
  * - The sleep timer pauses after a number of minutes (fading out over the
  *   last few seconds), or at the end of the current track.
  * - Play, pause, manual skips and seeks fade the volume briefly
  *   (engines/volume-fade.ts), so changes don't click or cut off mid-note.
- *   Automatic moves to the next track are native and play back to back.
  *
- * Playback status (time, playing) changes several times a second, so screens
- * read it with useAudioPlaylistStatus(player.playlist) themselves. Only the
- * components that show it re-render.
+ * Playback status (time, playing, index) changes several times a second; it
+ * lives in a small store read with useMusicStatus(), so only the components
+ * that show it re-render.
  */
 
-import { useAudioPlaylist, useAudioPlaylistStatus, type AudioMetadata, type AudioPlaylist } from 'expo-audio';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Audio, PlaybackNotificationManager, type AudioTagHandle } from 'react-native-audio-api';
 
-import { getNextRepeatMode, shuffleKeepingFirst, type MusicTrack, type RepeatMode } from '@/engines/music-queue';
+import { subscribeToDataChanges } from '@/data/data-changes';
+import { getAllFragmentsAsync } from '@/data/fragment-repository';
+import { getSettingsAsync } from '@/data/settings-repository';
+import { getNextRepeatMode, refreshQueueDetails, shuffleKeepingFirst, type MusicTrack, type RepeatMode } from '@/engines/music-queue';
 import { FADE_DURATIONS_MS, FADE_STEP_MS, getFadeVolume } from '@/engines/volume-fade';
-import { claimLockScreen, releaseLockScreen, updateLockScreen } from '@/services/audio-session';
+import { claimAudioFocus, releaseAudioFocus, type AudioFocusOwner } from '@/services/audio-session';
 import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
+import { getMusicContext, getMusicVolume, resumeMusicContextAsync, routeTrackThroughEqualizer, setLiveEqualizer, setMusicVolume } from '@/services/music-output';
 
-/** Status updates per second: 4 keeps the position bar moving smoothly without much work. */
+/** Position updates shown at most this often. */
 const STATUS_UPDATE_INTERVAL_MS = 250;
 
 /** "Previous" restarts the current track once it has played longer than this. */
 const RESTART_THRESHOLD_SECONDS = 3;
 
+/** Lock-screen skip buttons jump this far, when shown. */
+const NOTIFICATION_SKIP_SECONDS = 10;
+
 /** Sleep timer setting. */
 export type SleepTimer = { kind: 'minutes'; endsAtMs: number } | { kind: 'end-of-track' } | null;
 
+/** Live playback state. */
+export interface MusicStatus {
+  /** Index into the queue (0 when empty). */
+  currentIndex: number;
+  currentTime: number;
+  playing: boolean;
+}
+
 /** Everything the music player offers to screens. */
 export interface MusicPlayer {
-  playlist: AudioPlaylist;
   /** The queue in play order (already shuffled when shuffle is on). */
   queue: MusicTrack[];
   /** What the queue came from, e.g. "Playlist · Set list". */
@@ -56,6 +85,8 @@ export interface MusicPlayer {
   /** Replaces the queue and starts playing at `startIndex` (or a random track with `shuffle`). */
   playTracks: (tracks: MusicTrack[], startIndex: number, contextLabel: string, options?: { shuffle?: boolean }) => void;
   togglePlayPause: () => void;
+  /** Pauses at once (another screen needs quiet). */
+  pause: () => void;
   playNext: () => void;
   playPrevious: () => void;
   skipToIndex: (index: number) => void;
@@ -70,25 +101,27 @@ export interface MusicPlayer {
 
 const MusicPlayerContext = createContext<MusicPlayer | null>(null);
 
-/** Lock-screen text for a track. */
-function getMetadata(track: MusicTrack, contextLabel: string | null): AudioMetadata {
-  return { title: track.title, artist: track.subtitle ?? 'Sediment', albumTitle: contextLabel ?? 'Sediment' };
+// ---------------------------------------------------------------------------
+// Status store
+// ---------------------------------------------------------------------------
+
+let musicStatus: MusicStatus = { currentIndex: 0, currentTime: 0, playing: false };
+const statusListeners = new Set<() => void>();
+let lastPositionNotifyMs = 0;
+
+function setMusicStatus(patch: Partial<MusicStatus>): void {
+  musicStatus = { ...musicStatus, ...patch };
+  for (const listener of statusListeners) listener();
 }
 
-/** Loads tracks into the native playlist and selects `startIndex`. */
-function loadIntoPlaylist(playlist: AudioPlaylist, tracks: readonly MusicTrack[], startIndex: number): void {
-  pauseImmediately(playlist);
-  playlist.clear();
-  for (const track of tracks) playlist.add({ uri: getAudioFileUri(track.audioPath) });
-  if (tracks.length > 0) playlist.skipTo(Math.min(Math.max(startIndex, 0), tracks.length - 1));
+function subscribeToStatus(listener: () => void): () => void {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
 }
 
-/** Native property writes, kept outside components (React's no-mutation rule for hook values). */
-function applyLoopMode(playlist: AudioPlaylist, repeatMode: RepeatMode): void {
-  playlist.loop = repeatMode === 'one' ? 'single' : repeatMode === 'all' ? 'all' : 'none';
-}
-function applyPlaybackRate(playlist: AudioPlaylist, rate: number): void {
-  playlist.playbackRate = rate;
+/** Live playback status. */
+export function useMusicStatus(): MusicStatus {
+  return useSyncExternalStore(subscribeToStatus, () => musicStatus);
 }
 
 // ---------------------------------------------------------------------------
@@ -99,10 +132,6 @@ function applyPlaybackRate(playlist: AudioPlaylist, rate: number): void {
 let activeFade: { timerId: ReturnType<typeof setInterval>; finish: (isComplete: boolean) => void } | null = null;
 /** True while a fade-out that ends in a pause is running, so a quick second tap can undo it. */
 let isFadingToPause = false;
-
-function applyVolume(playlist: AudioPlaylist, volume: number): void {
-  playlist.volume = volume;
-}
 
 /** Stops the running fade where it is. Its promise resolves with false. */
 function cancelFade(): void {
@@ -117,14 +146,14 @@ function cancelFade(): void {
  * Moves the volume to `toVolume` over `durationMs` (equal-power curve).
  * Resolves true when it got there, false if another fade or action replaced it.
  */
-function fadeVolumeAsync(playlist: AudioPlaylist, toVolume: number, durationMs: number): Promise<boolean> {
+function fadeVolumeAsync(toVolume: number, durationMs: number): Promise<boolean> {
   cancelFade();
-  const fromVolume = playlist.volume;
+  const fromVolume = getMusicVolume();
   const startedAtMs = Date.now();
   return new Promise((resolve) => {
     const timerId = setInterval(() => {
       const progress = (Date.now() - startedAtMs) / durationMs;
-      applyVolume(playlist, getFadeVolume(progress, fromVolume, toVolume));
+      setMusicVolume(getFadeVolume(progress, fromVolume, toVolume));
       if (progress >= 1 && activeFade?.timerId === timerId) {
         activeFade = null;
         clearInterval(timerId);
@@ -135,50 +164,37 @@ function fadeVolumeAsync(playlist: AudioPlaylist, toVolume: number, durationMs: 
   });
 }
 
-/** Starts from silence and fades in, so playback never starts with a click. */
-function playWithFade(playlist: AudioPlaylist): void {
-  isFadingToPause = false;
-  cancelFade();
-  if (!playlist.playing) applyVolume(playlist, 0);
-  playlist.play();
-  void fadeVolumeAsync(playlist, 1, FADE_DURATIONS_MS.playIn);
+// ---------------------------------------------------------------------------
+// Lock-screen notification
+// ---------------------------------------------------------------------------
+
+/** Shows or updates the notification. Never throws (Expo Go and old builds lack it). */
+function showNotification(track: MusicTrack, contextLabel: string | null, isPlaying: boolean, elapsedSeconds: number): void {
+  PlaybackNotificationManager.show({
+    title: track.title,
+    artist: track.artist ?? track.subtitle ?? 'Sediment',
+    album: contextLabel ?? 'Sediment',
+    duration: track.durationMs ? track.durationMs / 1000 : undefined,
+    elapsedTime: elapsedSeconds,
+    state: isPlaying ? 'playing' : 'paused',
+    skipInterval: NOTIFICATION_SKIP_SECONDS,
+  }).catch((caughtError: unknown) => console.warn('[music] notification failed:', caughtError));
 }
 
-/** Fades out, then pauses and resets the volume (so lock-screen Play isn't silent). */
-async function pauseWithFadeAsync(playlist: AudioPlaylist, durationMs: number = FADE_DURATIONS_MS.pauseOut): Promise<void> {
-  isFadingToPause = true;
-  const isComplete = await fadeVolumeAsync(playlist, 0, durationMs);
-  if (!isComplete) return;
-  isFadingToPause = false;
-  playlist.pause();
-  applyVolume(playlist, 1);
+function hideNotification(): void {
+  PlaybackNotificationManager.hide().catch(() => undefined);
 }
 
-/** Pauses at once (stop, a new queue) and leaves the volume ready for the next play. */
-function pauseImmediately(playlist: AudioPlaylist): void {
-  isFadingToPause = false;
-  cancelFade();
-  playlist.pause();
-  applyVolume(playlist, 1);
-}
-
-/** Runs `change` (skip or seek) in a dip of silence if playing; straight away if not. */
-async function changeWithDipAsync(playlist: AudioPlaylist, outMs: number, inMs: number, change: () => void | Promise<void>): Promise<void> {
-  if (!playlist.playing || isFadingToPause) {
-    await change();
-    return;
-  }
-  const isComplete = await fadeVolumeAsync(playlist, 0, outMs);
-  if (!isComplete) return;
-  await change();
-  // inMs 0: the change starts playback itself (with its own fade-in).
-  if (inMs > 0) void fadeVolumeAsync(playlist, 1, inMs);
+/** Plain file path for the Audio tag. */
+function getTrackSource(track: MusicTrack | null): string {
+  return track ? getAudioFileUri(track.audioPath) : '';
 }
 
 /** Provides the music player to every screen. Mount once, near the root. */
 export function MusicPlayerProvider({ children }: { children: ReactNode }) {
-  const playlist = useAudioPlaylist({ loop: 'none', updateInterval: STATUS_UPDATE_INTERVAL_MS });
-  const status = useAudioPlaylistStatus(playlist);
+  const database = useSQLiteContext();
+  const audioRef = useRef<AudioTagHandle>(null);
+  const status = useMusicStatus();
   const [queue, setQueue] = useState<MusicTrack[]>([]);
   // The order before shuffling, so turning shuffle off restores it.
   const [unshuffledQueue, setUnshuffledQueue] = useState<MusicTrack[]>([]);
@@ -187,22 +203,112 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   const [playbackRate, setPlaybackRateState] = useState(1);
   const [sleepTimer, setSleepTimer] = useState<SleepTimer>(null);
-  const hasClaimedLockScreen = useRef(false);
 
   const currentIndex = queue.length > 0 ? Math.min(Math.max(status.currentIndex, 0), queue.length - 1) : -1;
   const currentTrack = currentIndex >= 0 ? queue[currentIndex] : null;
+  const currentSource = getTrackSource(currentTrack);
 
-  useEffect(() => () => releaseLockScreen(playlist), [playlist]);
+  // Read by Audio tag callbacks, which fire outside React's render cycle.
+  const latest = useRef({ queue, currentIndex, currentTrack, contextLabel, repeatMode, sleepTimer, currentSource });
+  // A layout effect, so it is current before the Audio tag's own effects load the new source.
+  useLayoutEffect(() => {
+    latest.current = { queue, currentIndex, currentTrack, contextLabel, repeatMode, sleepTimer, currentSource };
+  });
+  /** The source that should start playing as soon as it has loaded (null: just load). */
+  const playOnLoadSource = useRef<string | null>(null);
 
-  const startPlaying = useCallback(
-    (track: MusicTrack, label: string | null) => {
-      // Claiming every time also pauses any other player (an idea's take, the stem mixer).
-      claimLockScreen(playlist, getMetadata(track, label), true);
-      hasClaimedLockScreen.current = true;
-      playWithFade(playlist);
+  // The equaliser from Settings applies from the first note.
+  useEffect(() => {
+    void getSettingsAsync(database).then((settings) => setLiveEqualizer(settings.equalizer));
+  }, [database]);
+
+  // Edits made while a song plays (title, lyrics, artist, key, tempo) show at
+  // once in the mini-player, Now Playing and the lock screen. Only details
+  // change: the queue's order and audio stay as they are.
+  const hasQueue = queue.length > 0;
+  useEffect(() => {
+    if (!hasQueue) return;
+    return subscribeToDataChanges((changedTables) => {
+      if (!changedTables.has('fragments')) return;
+      void getAllFragmentsAsync(database)
+        .then((fragments) => {
+          const fragmentsById = new Map(fragments.map((fragment) => [fragment.id, fragment]));
+          setQueue((current) => refreshQueueDetails(current, fragmentsById));
+          setUnshuffledQueue((current) => refreshQueueDetails(current, fragmentsById));
+        })
+        .catch((caughtError: unknown) => console.warn('[music] refreshing track details failed:', caughtError));
+    });
+  }, [database, hasQueue]);
+
+  /** Starts the loaded track with a fade-in. */
+  const startAudio = useCallback(() => {
+    const handle = audioRef.current;
+    if (!handle) return;
+    isFadingToPause = false;
+    cancelFade();
+    if (!musicStatus.playing) setMusicVolume(0);
+    void resumeMusicContextAsync();
+    handle.play();
+    setMusicStatus({ playing: true });
+    void fadeVolumeAsync(1, FADE_DURATIONS_MS.playIn);
+  }, []);
+
+  /** Pauses at once and leaves the volume ready for the next play. */
+  const pauseImmediately = useCallback(() => {
+    isFadingToPause = false;
+    cancelFade();
+    playOnLoadSource.current = null;
+    audioRef.current?.pause();
+    setMusicVolume(1);
+    setMusicStatus({ playing: false });
+  }, []);
+
+  /** Fades out, then pauses. */
+  const pauseWithFadeAsync = useCallback(async (durationMs: number = FADE_DURATIONS_MS.pauseOut) => {
+    isFadingToPause = true;
+    const isComplete = await fadeVolumeAsync(0, durationMs);
+    if (!isComplete) return;
+    isFadingToPause = false;
+    playOnLoadSource.current = null;
+    audioRef.current?.pause();
+    setMusicVolume(1);
+    setMusicStatus({ playing: false });
+  }, []);
+
+  // Another player (an idea's take, the stem mixer) taking over pauses the music.
+  const focusOwner = useMemo<AudioFocusOwner>(() => ({ pause: () => pauseImmediately() }), [pauseImmediately]);
+  useEffect(() => () => releaseAudioFocus(focusOwner), [focusOwner]);
+
+  /** Makes `index` current and plays it from the start. */
+  const goToIndexAndPlay = useCallback(
+    (tracks: readonly MusicTrack[], index: number) => {
+      const nextSource = getTrackSource(tracks[index] ?? null);
+      claimAudioFocus(focusOwner);
+      setMusicStatus({ currentIndex: index, currentTime: 0 });
+      if (nextSource === latest.current.currentSource && audioRef.current) {
+        // Same file already loaded: no new load will come, so restart it here.
+        audioRef.current.seekToTime(0);
+        startAudio();
+      } else {
+        // Plays when the new source reports onLoad.
+        playOnLoadSource.current = nextSource;
+        setMusicStatus({ playing: true });
+      }
     },
-    [playlist]
+    [focusOwner, startAudio]
   );
+
+  /** Runs `change` (skip or seek) in a dip of silence if playing; straight away if not. */
+  const changeWithDipAsync = useCallback(async (outMs: number, inMs: number, change: () => void) => {
+    if (!musicStatus.playing || isFadingToPause) {
+      change();
+      return;
+    }
+    const isComplete = await fadeVolumeAsync(0, outMs);
+    if (!isComplete) return;
+    change();
+    if (inMs > 0) void fadeVolumeAsync(1, inMs);
+  }, []);
 
   const playTracks = useCallback(
     (tracks: MusicTrack[], startIndex: number, label: string, options?: { shuffle?: boolean }) => {
@@ -219,145 +325,205 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       const firstIndex = shouldShuffle ? 0 : playableStart;
 
       // Fade the old queue out before swapping in the new one.
-      void changeWithDipAsync(playlist, FADE_DURATIONS_MS.skipOut, 0, () => {
-        loadIntoPlaylist(playlist, orderedTracks, firstIndex);
-        applyPlaybackRate(playlist, playbackRate);
+      void changeWithDipAsync(FADE_DURATIONS_MS.skipOut, 0, () => {
         setQueue(orderedTracks);
         setUnshuffledQueue(playableTracks);
         setIsShuffled(shouldShuffle);
         setContextLabel(label);
-        startPlaying(orderedTracks[firstIndex], label);
+        goToIndexAndPlay(orderedTracks, firstIndex);
       });
     },
-    [playlist, playbackRate, startPlaying]
+    [changeWithDipAsync, goToIndexAndPlay]
   );
 
   const togglePlayPause = useCallback(() => {
-    if (!currentTrack) return;
+    const { currentTrack: track, currentIndex: index, queue: tracks } = latest.current;
+    if (!track) return;
     // A second tap during the pause fade changes its mind: fade back up.
     if (isFadingToPause) {
       isFadingToPause = false;
-      void fadeVolumeAsync(playlist, 1, FADE_DURATIONS_MS.playIn);
+      void fadeVolumeAsync(1, FADE_DURATIONS_MS.playIn);
       return;
     }
-    if (status.playing) {
-      void pauseWithFadeAsync(playlist);
+    if (musicStatus.playing) {
+      void pauseWithFadeAsync();
       return;
     }
-    const isAtEnd = currentIndex === queue.length - 1 && status.duration > 0 && status.currentTime >= status.duration - 0.3;
+    const knownSeconds = (track.durationMs ?? 0) / 1000;
+    const isAtEnd = index === tracks.length - 1 && knownSeconds > 0 && musicStatus.currentTime >= knownSeconds - 0.3;
+    claimAudioFocus(focusOwner);
     if (isAtEnd) {
-      playlist.skipTo(0);
-      void playlist.seekTo(0);
+      goToIndexAndPlay(tracks, 0);
+      return;
     }
-    startPlaying(isAtEnd ? queue[0] : currentTrack, contextLabel);
-  }, [contextLabel, currentIndex, currentTrack, playlist, queue, startPlaying, status.currentTime, status.duration, status.playing]);
+    startAudio();
+  }, [focusOwner, goToIndexAndPlay, pauseWithFadeAsync, startAudio]);
 
   const skipToIndex = useCallback(
     (index: number) => {
-      if (index < 0 || index >= queue.length) return;
-      if (!status.playing) {
-        playlist.skipTo(index);
-        startPlaying(queue[index], contextLabel);
+      const tracks = latest.current.queue;
+      if (index < 0 || index >= tracks.length) return;
+      if (!musicStatus.playing) {
+        goToIndexAndPlay(tracks, index);
         return;
       }
-      void changeWithDipAsync(playlist, FADE_DURATIONS_MS.skipOut, FADE_DURATIONS_MS.skipIn, () => playlist.skipTo(index));
+      // The new track starts with its own fade-in.
+      void changeWithDipAsync(FADE_DURATIONS_MS.skipOut, 0, () => goToIndexAndPlay(tracks, index));
     },
-    [contextLabel, playlist, queue, startPlaying, status.playing]
+    [changeWithDipAsync, goToIndexAndPlay]
   );
 
   const playNext = useCallback(() => {
-    if (currentIndex + 1 < queue.length) skipToIndex(currentIndex + 1);
-    else if (repeatMode === 'all') skipToIndex(0);
-  }, [currentIndex, queue.length, repeatMode, skipToIndex]);
-
-  const playPrevious = useCallback(() => {
-    if (status.currentTime > RESTART_THRESHOLD_SECONDS || currentIndex <= 0) {
-      void changeWithDipAsync(playlist, FADE_DURATIONS_MS.seekOut, FADE_DURATIONS_MS.seekIn, () => playlist.seekTo(0));
-      return;
-    }
-    skipToIndex(currentIndex - 1);
-  }, [currentIndex, playlist, skipToIndex, status.currentTime]);
+    const { currentIndex: index, queue: tracks, repeatMode: mode } = latest.current;
+    if (index + 1 < tracks.length) skipToIndex(index + 1);
+    else if (mode === 'all') skipToIndex(0);
+  }, [skipToIndex]);
 
   const seekTo = useCallback(
-    (seconds: number) => void changeWithDipAsync(playlist, FADE_DURATIONS_MS.seekOut, FADE_DURATIONS_MS.seekIn, () => playlist.seekTo(seconds)),
-    [playlist]
+    (seconds: number) =>
+      void changeWithDipAsync(FADE_DURATIONS_MS.seekOut, FADE_DURATIONS_MS.seekIn, () => {
+        audioRef.current?.seekToTime(seconds);
+        setMusicStatus({ currentTime: seconds });
+      }),
+    [changeWithDipAsync]
   );
+
+  const playPrevious = useCallback(() => {
+    const index = latest.current.currentIndex;
+    if (musicStatus.currentTime > RESTART_THRESHOLD_SECONDS || index <= 0) {
+      seekTo(0);
+      return;
+    }
+    skipToIndex(index - 1);
+  }, [seekTo, skipToIndex]);
 
   const toggleShuffle = useCallback(() => {
-    if (!currentTrack) return;
-    const positionSeconds = status.currentTime;
-    const wasPlaying = status.playing;
-    const nextQueue = isShuffled
-      ? unshuffledQueue
-      : shuffleKeepingFirst(queue, currentIndex, Math.random);
-    const nextIndex = Math.max(0, nextQueue.findIndex((track) => track.trackId === currentTrack.trackId));
-    loadIntoPlaylist(playlist, nextQueue, nextIndex);
-    void playlist.seekTo(positionSeconds);
-    if (wasPlaying) playlist.play();
+    const { currentTrack: track, currentIndex: index, queue: tracks } = latest.current;
+    if (!track) return;
+    const nextQueue = isShuffled ? unshuffledQueue : shuffleKeepingFirst(tracks, index, Math.random);
+    const nextIndex = Math.max(0, nextQueue.findIndex((candidate) => candidate.trackId === track.trackId));
+    // Same track stays loaded and playing; only the order around it changes.
     setQueue(nextQueue);
+    setMusicStatus({ currentIndex: nextIndex });
     setIsShuffled(!isShuffled);
-  }, [currentIndex, currentTrack, isShuffled, playlist, queue, status.currentTime, status.playing, unshuffledQueue]);
+  }, [isShuffled, unshuffledQueue]);
 
-  const cycleRepeat = useCallback(() => {
-    const nextMode = getNextRepeatMode(repeatMode);
-    applyLoopMode(playlist, nextMode);
-    setRepeatMode(nextMode);
-  }, [playlist, repeatMode]);
+  const cycleRepeat = useCallback(() => setRepeatMode((mode) => getNextRepeatMode(mode)), []);
 
-  const setPlaybackRate = useCallback(
-    (rate: number) => {
-      applyPlaybackRate(playlist, rate);
-      setPlaybackRateState(rate);
-    },
-    [playlist]
-  );
+  const setPlaybackRate = useCallback((rate: number) => setPlaybackRateState(rate), []);
 
   const stop = useCallback(() => {
-    pauseImmediately(playlist);
-    playlist.clear();
-    releaseLockScreen(playlist);
-    hasClaimedLockScreen.current = false;
+    pauseImmediately();
+    releaseAudioFocus(focusOwner);
+    hideNotification();
     setQueue([]);
     setUnshuffledQueue([]);
     setContextLabel(null);
     setSleepTimer(null);
-  }, [playlist]);
+    setMusicStatus({ currentIndex: 0, currentTime: 0, playing: false });
+  }, [focusOwner, pauseImmediately]);
 
-  // Keep the lock screen's title in step with the current track.
+  // ---- Audio tag events -----------------------------------------------------
+
+  const handleLoad = useCallback(() => {
+    const handle = audioRef.current;
+    if (!handle) return;
+    routeTrackThroughEqualizer(handle);
+    if (playOnLoadSource.current !== null && playOnLoadSource.current === latest.current.currentSource) {
+      playOnLoadSource.current = null;
+      startAudio();
+    }
+  }, [startAudio]);
+
+  const handleEnded = useCallback(() => {
+    const { currentIndex: index, queue: tracks, repeatMode: mode, sleepTimer: timer } = latest.current;
+    const isLast = index + 1 >= tracks.length;
+    if (timer?.kind === 'end-of-track' || (isLast && mode !== 'all')) {
+      // Stop here. The finished file reloads itself, ready to play again.
+      if (timer?.kind === 'end-of-track') setSleepTimer(null);
+      playOnLoadSource.current = null;
+      setMusicStatus({ playing: false });
+      return;
+    }
+    const nextIndex = isLast ? 0 : index + 1;
+    const nextSource = getTrackSource(tracks[nextIndex] ?? null);
+    // Either the new source loads, or (one-track repeat all) the same file reloads: both start on load.
+    playOnLoadSource.current = nextSource;
+    setMusicStatus({ currentIndex: nextIndex, currentTime: 0, playing: true });
+    setMusicVolume(1);
+  }, []);
+
+  const handlePositionChange = useCallback((seconds: number) => {
+    const nowMs = Date.now();
+    if (nowMs - lastPositionNotifyMs < STATUS_UPDATE_INTERVAL_MS) return;
+    lastPositionNotifyMs = nowMs;
+    setMusicStatus({ currentTime: seconds });
+  }, []);
+
+  const handleError = useCallback((error: Error) => {
+    console.warn('[music] playback error:', error);
+    playOnLoadSource.current = null;
+    setMusicStatus({ playing: false });
+  }, []);
+
+  // ---- Lock screen ------------------------------------------------------------
+
+  // Keep the notification in step with the track and play state.
   const currentTrackId = currentTrack?.trackId ?? null;
   useEffect(() => {
-    if (!hasClaimedLockScreen.current || !currentTrack) return;
-    updateLockScreen(playlist, getMetadata(currentTrack, contextLabel));
+    if (!currentTrack) return;
+    showNotification(currentTrack, contextLabel, status.playing, musicStatus.currentTime);
     // The track object changes identity on every queue load; its id is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playlist, currentTrackId, contextLabel]);
+  }, [currentTrackId, contextLabel, status.playing]);
 
-  // Sleep timer: a number of minutes.
+  // Buttons on the lock screen and notification.
+  const remote = useRef({ togglePlayPause, playNext, playPrevious, seekTo, stop });
+  useEffect(() => {
+    remote.current = { togglePlayPause, playNext, playPrevious, seekTo, stop };
+  });
+  useEffect(() => {
+    const subscriptions = [
+      PlaybackNotificationManager.addEventListener('playbackNotificationPlay', () => {
+        if (!musicStatus.playing) remote.current.togglePlayPause();
+      }),
+      PlaybackNotificationManager.addEventListener('playbackNotificationPause', () => {
+        if (musicStatus.playing) remote.current.togglePlayPause();
+      }),
+      PlaybackNotificationManager.addEventListener('playbackNotificationNextTrack', () => remote.current.playNext()),
+      PlaybackNotificationManager.addEventListener('playbackNotificationPreviousTrack', () => remote.current.playPrevious()),
+      PlaybackNotificationManager.addEventListener('playbackNotificationSeekTo', (event) => remote.current.seekTo(event.value)),
+      PlaybackNotificationManager.addEventListener('playbackNotificationStop', () => remote.current.stop()),
+      PlaybackNotificationManager.addEventListener('playbackNotificationDismissed', () => remote.current.stop()),
+    ];
+    void Promise.all([
+      PlaybackNotificationManager.enableControl('nextTrack', true),
+      PlaybackNotificationManager.enableControl('previousTrack', true),
+      PlaybackNotificationManager.enableControl('seekTo', true),
+      PlaybackNotificationManager.enableControl('skipForward', false),
+      PlaybackNotificationManager.enableControl('skipBackward', false),
+    ]).catch(() => undefined);
+    return () => {
+      for (const subscription of subscriptions) subscription?.remove();
+      hideNotification();
+    };
+  }, []);
+
+  // ---- Sleep timer: a number of minutes ------------------------------------
   useEffect(() => {
     if (sleepTimer?.kind !== 'minutes') return;
     // Starts fading early so the music has drifted off by the chosen time.
     const timeoutId = setTimeout(() => {
       setSleepTimer(null);
-      void pauseWithFadeAsync(playlist, FADE_DURATIONS_MS.sleepOut);
+      void pauseWithFadeAsync(FADE_DURATIONS_MS.sleepOut);
     }, Math.max(0, sleepTimer.endsAtMs - FADE_DURATIONS_MS.sleepOut - Date.now()));
     return () => clearTimeout(timeoutId);
-  }, [playlist, sleepTimer]);
+  }, [pauseWithFadeAsync, sleepTimer]);
 
-  // Sleep timer: end of the current track (checked on each status update).
-  const isNearTrackEnd = status.duration > 0 && status.currentTime >= status.duration - 0.6;
-  useEffect(() => {
-    if (sleepTimer?.kind !== 'end-of-track' || !isNearTrackEnd) return;
-    // Same shape as the minutes timer: act in a timer callback, not in the effect body.
-    const timeoutId = setTimeout(() => {
-      playlist.pause();
-      setSleepTimer(null);
-    }, 0);
-    return () => clearTimeout(timeoutId);
-  }, [isNearTrackEnd, playlist, sleepTimer]);
+  const pause = useCallback(() => pauseImmediately(), [pauseImmediately]);
 
   const musicPlayer = useMemo<MusicPlayer>(
     () => ({
-      playlist,
       queue,
       contextLabel,
       isShuffled,
@@ -366,6 +532,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       sleepTimer,
       playTracks,
       togglePlayPause,
+      pause,
       playNext,
       playPrevious,
       skipToIndex,
@@ -377,7 +544,6 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       stop,
     }),
     [
-      playlist,
       queue,
       contextLabel,
       isShuffled,
@@ -386,6 +552,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       sleepTimer,
       playTracks,
       togglePlayPause,
+      pause,
       playNext,
       playPrevious,
       skipToIndex,
@@ -397,7 +564,28 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     ]
   );
 
-  return <MusicPlayerContext.Provider value={musicPlayer}>{children}</MusicPlayerContext.Provider>;
+  return (
+    <MusicPlayerContext.Provider value={musicPlayer}>
+      {children}
+      {queue.length > 0 && (
+        <View style={styles.hidden} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Audio
+            ref={audioRef}
+            context={getMusicContext()}
+            source={currentSource}
+            preload="auto"
+            loop={repeatMode === 'one'}
+            playbackRate={playbackRate}
+            preservesPitch
+            onLoad={handleLoad}
+            onEnded={handleEnded}
+            onPositionChange={handlePositionChange}
+            onError={handleError}
+          />
+        </View>
+      )}
+    </MusicPlayerContext.Provider>
+  );
 }
 
 /** The music player. Must be inside MusicPlayerProvider. */
@@ -409,25 +597,26 @@ export function useMusicPlayer(): MusicPlayer {
 
 /** The current track and its index, read from live status. */
 export function useCurrentTrack(): { track: MusicTrack | null; index: number } {
-  const { playlist, queue } = useMusicPlayer();
-  const status = useAudioPlaylistStatus(playlist);
+  const { queue } = useMusicPlayer();
+  const status = useMusicStatus();
   if (queue.length === 0) return { track: null, index: -1 };
   const index = Math.min(Math.max(status.currentIndex, 0), queue.length - 1);
   return { track: queue[index], index };
 }
 
 /**
- * Position and length of the current track for display.
- * Right after a track change the player can report the new index with the old
- * track's time, or a duration of 0 while the new file loads. The track's known
- * duration fills the gap, and the time is clamped so the bar never runs past the end.
+ * Position and length of the current track for display. The length is the
+ * track's known duration (measured when it was recorded or imported); the
+ * time is clamped so the bar never runs past the end.
  */
 export function usePlaybackProgress(): { currentSeconds: number; durationSeconds: number; isPlaying: boolean } {
-  const { playlist } = useMusicPlayer();
-  const status = useAudioPlaylistStatus(playlist);
+  const status = useMusicStatus();
   const { track } = useCurrentTrack();
-  const knownSeconds = (track?.durationMs ?? 0) / 1000;
-  const durationSeconds = status.duration > 0 ? status.duration : knownSeconds;
+  const durationSeconds = (track?.durationMs ?? 0) / 1000;
   const currentSeconds = durationSeconds > 0 ? Math.min(Math.max(status.currentTime, 0), durationSeconds) : Math.max(status.currentTime, 0);
   return { currentSeconds, durationSeconds, isPlaying: status.playing };
 }
+
+const styles = StyleSheet.create({
+  hidden: { position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0 },
+});

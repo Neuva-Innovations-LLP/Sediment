@@ -11,7 +11,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.neuvainnovations.sediment",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Sediment records your hummed ideas and voice memos. Audio never leaves your device."
+        "NSMicrophoneUsageDescription": "Sediment records your hummed ideas and voice memos, and listens for the tuner. Audio never leaves your device."
       }
     },
     "android": {
@@ -43,7 +43,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Sediment records your hummed ideas and voice memos. Audio never leaves your device.",
+          "microphonePermission": "Sediment records your hummed ideas and voice memos, and listens for the tuner. Audio never leaves your device.",
           "enableBackgroundPlayback": true,
           "enableBackgroundRecording": false
         }
@@ -59,7 +59,16 @@
       "expo-status-bar",
       "./plugins/with-no-internet",
       "expo-asset",
-      "expo-video"
+      "expo-video",
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": true,
+          "androidPermissions": [],
+          "androidForegroundService": true,
+          "androidFSTypes": ["mediaPlayback"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

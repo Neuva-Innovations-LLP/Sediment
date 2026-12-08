@@ -76,6 +76,19 @@ export async function importAudioFilesAsync(database: SQLiteDatabase): Promise<I
       fragment.lastTouchedAt = nowMs;
       fragment.musicalKey = metadata?.musicalKey ?? null;
       fragment.tempoBpm = metadata?.tempoBpm ?? null;
+      // The rest of the tags become the song's own details, editable on its page
+      // (and written back into the file from there).
+      fragment.artist = metadata?.artist ?? null;
+      fragment.albumArtist = metadata?.albumArtist ?? null;
+      fragment.album = metadata?.album ?? null;
+      fragment.releaseYear = metadata?.year ?? null;
+      fragment.genre = metadata?.genre ?? null;
+      fragment.composer = metadata?.composer ?? null;
+      fragment.comment = metadata?.comment ?? null;
+      if (metadata?.lyrics) {
+        fragment.body = metadata.lyrics;
+        fragment.kind = 'mixed';
+      }
       await insertFragmentAsync(database, fragment);
       importResult.importedCount += 1;
     } catch (caughtError) {

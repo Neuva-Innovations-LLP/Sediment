@@ -2,7 +2,7 @@
  * engines/audio-tags.ts
  *
  * Reads the details other software writes into audio files: artist, album,
- * year, genre, composer, comment, tempo, key and embedded artwork. Covers the
+ * year, genre, composer, comment, lyrics, tempo, key and embedded artwork. Covers the
  * formats a musician is likely to bring in:
  * - MP3 (ID3v2.2, 2.3, 2.4, with an ID3v1 fallback)
  * - M4A / MP4 / AAC from phones and DAWs (iTunes-style "ilst" atoms)
@@ -47,6 +47,8 @@ export interface AudioTags {
   genre: string | null;
   composer: string | null;
   comment: string | null;
+  /** Unsynchronised lyrics (ID3 USLT, MP4 ©lyr, Vorbis LYRICS), line breaks kept. */
+  lyrics: string | null;
   /** Rounded beats per minute, if the file states one. */
   tempoBpm: number | null;
   /** In the app's stored form ("A minor"), if the file states a key we understand. */
@@ -75,6 +77,7 @@ export function createEmptyTags(container: AudioContainer): AudioTags {
     genre: null,
     composer: null,
     comment: null,
+    lyrics: null,
     tempoBpm: null,
     musicalKey: null,
     artwork: null,
@@ -337,6 +340,14 @@ function parseId3Frame(frameId: string, frame: Uint8Array, tags: AudioTags): voi
     case 'TKE':
       tags.musicalKey ??= parseTaggedKey(cleanText(decodeId3Text(encoding, frame.subarray(1))));
       return;
+    case 'USLT':
+    case 'ULT': {
+      if (tags.lyrics !== null || frame.length < 5) return;
+      // Same layout as a comment: encoding, language, description, then the text.
+      const { nextOffset } = findTerminatorEnd(frame, 4, encoding);
+      tags.lyrics = cleanText(decodeId3Text(encoding, frame.subarray(nextOffset)));
+      return;
+    }
     case 'COMM':
     case 'COM': {
       if (tags.comment !== null || frame.length < 5) return;
@@ -404,18 +415,21 @@ const MP4_TEXT_ATOMS: Record<string, keyof AudioTags> = {
   '©gen': 'genre',
   '©wrt': 'composer',
   '©cmt': 'comment',
+  '©lyr': 'lyrics',
 };
 
-/** One atom inside a buffer. */
-interface Mp4Atom {
+/** One atom inside a buffer. Exported for the tag writer. */
+export interface Mp4Atom {
   type: string;
+  /** Start of the atom's header. */
+  start: number;
   /** Start of the atom's content (after its header). */
   contentStart: number;
   end: number;
 }
 
-/** Lists the child atoms between `start` and `end` of a buffer. */
-function listMp4Atoms(bytes: Uint8Array, start: number, end: number): Mp4Atom[] {
+/** Lists the child atoms between `start` and `end` of a buffer. Exported for the tag writer. */
+export function listMp4Atoms(bytes: Uint8Array, start: number, end: number): Mp4Atom[] {
   const atoms: Mp4Atom[] = [];
   let offset = start;
   while (offset + 8 <= end) {
@@ -429,7 +443,7 @@ function listMp4Atoms(bytes: Uint8Array, start: number, end: number): Mp4Atom[] 
       atomSize = end - offset;
     }
     if (atomSize < headerLength || offset + atomSize > end) break;
-    atoms.push({ type, contentStart: offset + headerLength, end: offset + atomSize });
+    atoms.push({ type, start: offset, contentStart: offset + headerLength, end: offset + atomSize });
     offset += atomSize;
   }
   return atoms;
@@ -586,6 +600,8 @@ export function parseVorbisComments(block: Uint8Array, tags: AudioTags): void {
       case 'COMPOSER': tags.composer ??= value; break;
       case 'COMMENT':
       case 'DESCRIPTION': tags.comment ??= value; break;
+      case 'LYRICS':
+      case 'UNSYNCEDLYRICS': tags.lyrics ??= value; break;
       case 'BPM':
       case 'TEMPO': tags.tempoBpm ??= parseTempoText(value); break;
       case 'KEY':
@@ -661,8 +677,8 @@ async function readOggTagsAsync(reader: ByteReader, tags: AudioTags): Promise<vo
 // WAV
 // ---------------------------------------------------------------------------
 
-/** RIFF INFO sub-chunks and the field each fills. */
-const WAV_INFO_FIELDS: Record<string, keyof AudioTags> = {
+/** RIFF INFO sub-chunks and the field each fills. Exported for the tag writer. */
+export const WAV_INFO_FIELDS: Record<string, keyof AudioTags> = {
   INAM: 'title',
   IART: 'artist',
   IPRD: 'album',

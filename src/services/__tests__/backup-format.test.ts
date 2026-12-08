@@ -10,7 +10,10 @@ import {
   BackupFormatError,
   createBackupFileName,
   createLyricMarkdown,
+  getBackupAudioEntries,
+  getBackupTextEntries,
   packBackup,
+  readBackupEntries,
   unpackBackup,
 } from '@/services/backup-format';
 import { makeFragment } from '@/test-utils/fragment-factory';
@@ -30,6 +33,20 @@ describe('backup format', () => {
     takeAudioBytesByTakeId: new Map(),
     appVersion: '0.1.0',
     exportedAt: 1234,
+  });
+
+  it('reads a library folder (the same layout, unzipped) like a ZIP', () => {
+    const rows = { fragmentRows: [fragmentToRow(audioFragment), fragmentToRow(textFragment)], impressionRows: [], takeRows: [] };
+    const folderFiles: Record<string, Uint8Array> = {};
+    for (const [entryPath, text] of Object.entries(getBackupTextEntries(rows, { appVersion: '0.1.0', exportedAt: 99 }))) folderFiles[entryPath] = strToU8(text);
+    const audioEntries = getBackupAudioEntries(rows);
+    expect(audioEntries).toEqual([{ entryPath: `fragments/AUDIO1/${audioFragment.audioPath!.split('/').pop()}`, audioPath: audioFragment.audioPath, fragmentId: 'AUDIO1', takeId: null }]);
+    folderFiles[audioEntries[0].entryPath] = audioBytes;
+
+    const contents = readBackupEntries(folderFiles);
+    expect(contents.fragmentRows).toHaveLength(2);
+    expect(Array.from(contents.audioBytesByFragmentId.get('AUDIO1')!)).toEqual([1, 2, 3, 4, 5]);
+    expect(Object.keys(folderFiles)).toContain('fragments/TEXT1/lyric.md');
   });
 
   it('round-trips fragments, impressions and audio', () => {

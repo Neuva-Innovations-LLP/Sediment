@@ -15,7 +15,7 @@ import { createAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
 import type { Take } from '@/core/types';
@@ -26,6 +26,7 @@ import { useFocusData } from '@/hooks/use-focus-data';
 import { claimLockScreen, releaseLockScreen } from '@/services/audio-session';
 import { getAudioFileUri } from '@/services/audio-storage';
 import { Icon } from '@/ui/icons';
+import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING } from '@/ui/theme';
 
 /** One loaded track: its take row and its player. */
@@ -192,7 +193,7 @@ function MixerDesk({ title, tracks }: { title: string; tracks: MixerTrack[] }) {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <LockableScrollView contentContainerStyle={styles.content}>
         <View style={styles.channelList}>
           {tracks.map((track, trackIndex) => {
             const channel = channels[trackIndex];
@@ -228,7 +229,7 @@ function MixerDesk({ title, tracks }: { title: string; tracks: MixerTrack[] }) {
           M mutes a track. S solos it: only soloed tracks are heard. Export each track from your DAW at the same
           length, starting at the same point, so they stay in time.
         </Text>
-      </ScrollView>
+      </LockableScrollView>
     </View>
   );
 }

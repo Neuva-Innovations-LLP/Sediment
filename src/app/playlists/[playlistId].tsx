@@ -10,7 +10,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
@@ -26,6 +26,7 @@ import { NamePrompt } from '@/ui/components/name-prompt';
 import { TrackRow } from '@/ui/components/track-row';
 import { VideoPlayer } from '@/ui/components/video-player';
 import { Icon } from '@/ui/icons';
+import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_SIZE, RADIUS, SPACING, TYPE } from '@/ui/theme';
 
 const COVER_SIZE = 220;
@@ -60,7 +61,7 @@ export default function PlaylistScreen() {
 
   const playEntry = (entry: PlaylistEntry) => {
     if (entry.isVideo) {
-      player.playlist.pause();
+      player.pause();
       setOpenVideo(entry);
       return;
     }
@@ -103,7 +104,7 @@ export default function PlaylistScreen() {
           ),
         }}
       />
-      <ScrollView contentContainerStyle={styles.content}>
+      <LockableScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <CoverArt seed={playlist.id} size={COVER_SIZE} radius={RADIUS.md} />
           <Text style={styles.name} numberOfLines={2}>
@@ -155,7 +156,7 @@ export default function PlaylistScreen() {
             ))}
           </View>
         )}
-      </ScrollView>
+      </LockableScrollView>
 
       <NamePrompt
         isVisible={isRenaming}

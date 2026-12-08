@@ -15,6 +15,7 @@ import { createId } from '@/core/ids';
 import { clampTempoBpm } from '@/core/musical-details';
 import { defaultRandom, type RandomSource } from '@/core/random';
 import type { Fragment, ResurfaceDecision, ResurfaceMode } from '@/core/types';
+import type { TagField } from '@/engines/audio-tag-writer';
 import {
   applyDecision,
   getExpiredReleasedFragments,
@@ -38,6 +39,7 @@ import {
 import { countImpressionsAsync, insertImpressionAsync, recordDecisionAsync } from '@/data/impression-repository';
 
 import { deleteFragmentFiles, saveRecordingAsync } from './audio-storage';
+import { writeFragmentTagsAsync, type FileTagResult } from './file-tags-service';
 
 /** A fragment shown on a resurface card, plus the impression id to attach the decision to. */
 export interface ResurfacedCard {
@@ -228,3 +230,47 @@ export async function purgeExpiredReleasedAsync(database: SQLiteDatabase): Promi
 
 /** Re-exported for screens that need a single fragment. */
 export { getFragmentAsync };
+
+/** The song details a user can edit on the idea page (the same fields as the file's tags). */
+export type SongDetails = Pick<Fragment, 'title' | 'artist' | 'albumArtist' | 'album' | 'releaseYear' | 'genre' | 'composer' | 'comment'>;
+
+/** Longest comment kept; other details are cut at 200 characters. */
+export const COMMENT_MAX_LENGTH = 2000;
+
+/**
+ * Saves song details (blank fields become null; a blank title keeps the old
+ * one), then writes them into the recording file's tags. Returns what
+ * happened to the file, or null when the idea has no recording.
+ */
+export async function saveSongDetailsAsync(database: SQLiteDatabase, fragmentId: string, songDetails: SongDetails): Promise<FileTagResult | null> {
+  const clean = (text: string | null, maxLength = 200) => (text && text.trim() ? text.trim().slice(0, maxLength) : null);
+  const current = await getFragmentAsync(database, fragmentId);
+  if (!current) return null;
+  await updateFragmentAsync(database, fragmentId, {
+    title: clean(songDetails.title) ?? current.title,
+    artist: clean(songDetails.artist),
+    albumArtist: clean(songDetails.albumArtist),
+    album: clean(songDetails.album),
+    releaseYear: clean(songDetails.releaseYear),
+    genre: clean(songDetails.genre),
+    composer: clean(songDetails.composer),
+    comment: clean(songDetails.comment, COMMENT_MAX_LENGTH),
+    lastTouchedAt: Date.now(),
+  });
+  const saved = await getFragmentAsync(database, fragmentId);
+  return saved ? writeFragmentTagsAsync(saved, SONG_DETAIL_TAG_FIELDS) : null;
+}
+
+/** The tag fields the song details sheet edits. */
+export const SONG_DETAIL_TAG_FIELDS: readonly TagField[] = ['title', 'artist', 'albumArtist', 'album', 'year', 'genre', 'composer', 'comment'];
+
+/**
+ * Writes the given fields of an idea, as stored now, into its recording file.
+ * Used when the idea page closes after the title, lyrics, key or tempo
+ * changed. Never rejects.
+ */
+export async function syncFragmentFileTagsAsync(database: SQLiteDatabase, fragmentId: string, fields: readonly TagField[]): Promise<FileTagResult | null> {
+  if (fields.length === 0) return null;
+  const fragment = await getFragmentAsync(database, fragmentId);
+  return fragment ? writeFragmentTagsAsync(fragment, fields) : null;
+}

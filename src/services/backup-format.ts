@@ -21,11 +21,16 @@
  *
  * Rows use the same snake_case shape as the database. `audio_path` stays
  * relative, so a backup restores correctly on a different phone.
+ *
+ * The library folder (services/library-folder-service.ts) uses this same
+ * layout, unzipped, so a folder copy and a ZIP backup read back the same way:
+ * getBackupTextEntries and getBackupAudioEntries describe the files, and
+ * readBackupEntries turns files back into contents.
  */
 
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
-import { getFileNameFromPath, getOriginalAudioFileName, getTakeIdFromFileName, isOriginalAudioFileName } from '@/core/audio-files';
+import { getFileNameFromPath, getTakeIdFromFileName, isOriginalAudioFileName } from '@/core/audio-files';
 import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME } from '@/core/constants';
 import type { FragmentRow, ImpressionRow, PlaylistItemRow, PlaylistRow, TakeRow } from '@/data/row-mappers';
 
@@ -85,54 +90,90 @@ export function createLyricMarkdown(fragmentRow: FragmentRow): string | null {
   return `# ${fragmentRow.title ?? 'Untitled'}\n\n${fragmentRow.body}\n`;
 }
 
-/** Packs backup contents into ZIP bytes. */
-export function packBackup(contents: Omit<BackupContents, 'manifest'> & { appVersion: string; exportedAt: number }): Uint8Array {
+/** The rows a backup holds (no audio). */
+export type BackupRows = Pick<BackupContents, 'fragmentRows' | 'impressionRows' | 'takeRows' | 'playlistRows' | 'playlistItemRows'>;
+
+/** Where one stored recording goes in the layout. */
+export interface BackupAudioEntry {
+  /** Path inside the backup, e.g. "fragments/<id>/original.mp3". */
+  entryPath: string;
+  /** The recording's relative path on the phone. */
+  audioPath: string;
+  fragmentId: string;
+  /** Set for takes, stems and videos; null for an idea's main recording. */
+  takeId: string | null;
+}
+
+/** manifest.json, db.json and each idea's lyric.md, as text by entry path. */
+export function getBackupTextEntries(rows: BackupRows, meta: { appVersion: string; exportedAt: number }): Record<string, string> {
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT_ID,
     formatVersion: BACKUP_FORMAT_VERSION,
-    appVersion: contents.appVersion,
-    exportedAt: contents.exportedAt,
-    fragmentCount: contents.fragmentRows.length,
-    impressionCount: contents.impressionRows.length,
-    takeCount: contents.takeRows.length,
-    playlistCount: contents.playlistRows?.length ?? 0,
+    appVersion: meta.appVersion,
+    exportedAt: meta.exportedAt,
+    fragmentCount: rows.fragmentRows.length,
+    impressionCount: rows.impressionRows.length,
+    takeCount: rows.takeRows.length,
+    playlistCount: rows.playlistRows?.length ?? 0,
   };
-
-  const zipEntries: Zippable = {
-    'manifest.json': strToU8(JSON.stringify(manifest, null, 2)),
-    'db.json': strToU8(
-      JSON.stringify(
-        {
-          fragments: contents.fragmentRows,
-          impressions: contents.impressionRows,
-          takes: contents.takeRows,
-          playlists: contents.playlistRows ?? [],
-          playlistItems: contents.playlistItemRows ?? [],
-        },
-        null,
-        2
-      )
+  const textEntries: Record<string, string> = {
+    'manifest.json': JSON.stringify(manifest, null, 2),
+    'db.json': JSON.stringify(
+      {
+        fragments: rows.fragmentRows,
+        impressions: rows.impressionRows,
+        takes: rows.takeRows,
+        playlists: rows.playlistRows ?? [],
+        playlistItems: rows.playlistItemRows ?? [],
+      },
+      null,
+      2
     ),
   };
-
-  for (const fragmentRow of contents.fragmentRows) {
-    const folderPath = `fragments/${fragmentRow.id}`;
-    const audioBytes = contents.audioBytesByFragmentId.get(fragmentRow.id);
-    // m4a is already compressed: store it as-is (level 0) to save time and battery.
-    // Keep the real file name ("original.mp3", "original.m4a"…) so the format survives restore.
-    const audioFileName = fragmentRow.audio_path ? getFileNameFromPath(fragmentRow.audio_path) : getOriginalAudioFileName();
-    if (audioBytes) zipEntries[`${folderPath}/${audioFileName}`] = [audioBytes, { level: 0 }];
+  for (const fragmentRow of rows.fragmentRows) {
     const lyricMarkdown = createLyricMarkdown(fragmentRow);
-    if (lyricMarkdown) zipEntries[`${folderPath}/${LYRIC_FILE_NAME}`] = strToU8(lyricMarkdown);
+    if (lyricMarkdown) textEntries[`fragments/${fragmentRow.id}/${LYRIC_FILE_NAME}`] = lyricMarkdown;
   }
+  return textEntries;
+}
 
-  for (const takeRow of contents.takeRows) {
-    const takeBytes = contents.takeAudioBytesByTakeId.get(takeRow.id);
-    if (takeBytes) {
-      zipEntries[`fragments/${takeRow.fragment_id}/${getFileNameFromPath(takeRow.audio_path)}`] = [takeBytes, { level: 0 }];
-    }
+/**
+ * Where every stored recording goes: each idea's main recording keeps its
+ * real file name ("original.mp3", "original.m4a"…) so the format survives a
+ * restore; takes go beside it as "take-<id>.<ext>".
+ */
+export function getBackupAudioEntries(rows: Pick<BackupRows, 'fragmentRows' | 'takeRows'>): BackupAudioEntry[] {
+  const audioEntries: BackupAudioEntry[] = [];
+  for (const fragmentRow of rows.fragmentRows) {
+    if (!fragmentRow.audio_path) continue;
+    audioEntries.push({
+      entryPath: `fragments/${fragmentRow.id}/${getFileNameFromPath(fragmentRow.audio_path)}`,
+      audioPath: fragmentRow.audio_path,
+      fragmentId: fragmentRow.id,
+      takeId: null,
+    });
   }
+  for (const takeRow of rows.takeRows) {
+    audioEntries.push({
+      entryPath: `fragments/${takeRow.fragment_id}/${getFileNameFromPath(takeRow.audio_path)}`,
+      audioPath: takeRow.audio_path,
+      fragmentId: takeRow.fragment_id,
+      takeId: takeRow.id,
+    });
+  }
+  return audioEntries;
+}
 
+/** Packs backup contents into ZIP bytes. */
+export function packBackup(contents: Omit<BackupContents, 'manifest'> & { appVersion: string; exportedAt: number }): Uint8Array {
+  const zipEntries: Zippable = {};
+  for (const [entryPath, text] of Object.entries(getBackupTextEntries(contents, contents))) zipEntries[entryPath] = strToU8(text);
+  for (const audioEntry of getBackupAudioEntries(contents)) {
+    const audioBytes =
+      audioEntry.takeId === null ? contents.audioBytesByFragmentId.get(audioEntry.fragmentId) : contents.takeAudioBytesByTakeId.get(audioEntry.takeId);
+    // m4a is already compressed: store it as-is (level 0) to save time and battery.
+    if (audioBytes) zipEntries[audioEntry.entryPath] = [audioBytes, { level: 0 }];
+  }
   return zipSync(zipEntries, { level: 6 });
 }
 
@@ -147,16 +188,24 @@ export function unpackBackup(zipBytes: Uint8Array): BackupContents {
   } catch {
     throw new BackupFormatError('This file is not a ZIP archive.');
   }
+  return readBackupEntries(zipEntries);
+}
 
+/**
+ * Reads backup files (by entry path, from a ZIP or a library folder) back
+ * into backup contents, validating the format.
+ * @throws BackupFormatError when they aren't a usable Sediment backup.
+ */
+export function readBackupEntries(zipEntries: Record<string, Uint8Array>): BackupContents {
   const manifestBytes = zipEntries['manifest.json'];
   const databaseBytes = zipEntries['db.json'];
   if (!manifestBytes || !databaseBytes) {
-    throw new BackupFormatError('This ZIP is not a Sediment backup.');
+    throw new BackupFormatError('This is not a Sediment backup.');
   }
 
   const manifest = parseJson<BackupManifest>(manifestBytes);
   if (manifest.format !== BACKUP_FORMAT_ID) {
-    throw new BackupFormatError('This ZIP is not a Sediment backup.');
+    throw new BackupFormatError('This is not a Sediment backup.');
   }
   if (manifest.formatVersion > BACKUP_FORMAT_VERSION) {
     throw new BackupFormatError('This backup was made by a newer version of Sediment. Please update the app first.');

@@ -16,6 +16,11 @@
  * - One thin line of the app's accent colour runs through every cover: the
  *   brand mark.
  * Ideas with no key are drawn in muted earth tones.
+ *
+ * A second style, "rings" (getRingsCoverDesign), uses the same colour rules
+ * but draws concentric rings around an off-centre point, like the ripples a
+ * drop leaves on water: more, tighter rings for faster songs, light at the
+ * centre, darker outwards, with one ring in the accent colour.
  */
 
 import { parseMusicalKey, KEY_ROOTS } from './musical-details';
@@ -140,17 +145,29 @@ function buildCurve(samples: number[]): string {
   return path;
 }
 
-/** The cover for an idea, playlist or station. Same input → same cover. */
-export function getCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput): CoverDesign {
-  const nextRandom = createSeededSource(seed);
+/** Hue, saturation and lightness shift shared by both styles. */
+interface CoverPalette {
+  baseHue: number;
+  saturation: number;
+  /** Minor keys sit darker. */
+  lightnessShift: number;
+}
+
+/** The palette for a key. Uses the random source only when there is no key (to pick an earth hue). */
+function getCoverPalette(musicalKey: string | null | undefined, nextRandom: () => number): CoverPalette {
   const fifthsIndex = getCircleOfFifthsIndex(musicalKey);
   const isMinor = parseMusicalKey(musicalKey ?? null)?.keyQuality === 'minor';
-  const layerCount = getLayerCount(tempoBpm);
-
   // C sits at 20° (the brand's warm clay); each fifth turns the hue by 30°.
   const baseHue = fifthsIndex !== null ? 20 + fifthsIndex * 30 : EARTH_HUES[Math.floor(nextRandom() * EARTH_HUES.length)];
   const saturation = fifthsIndex !== null ? (isMinor ? 34 : 44) : 22;
-  const lightnessShift = isMinor ? -9 : 0;
+  return { baseHue, saturation, lightnessShift: isMinor ? -9 : 0 };
+}
+
+/** The cover for an idea, playlist or station. Same input → same cover. */
+export function getCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput): CoverDesign {
+  const nextRandom = createSeededSource(seed);
+  const layerCount = getLayerCount(tempoBpm);
+  const { baseHue, saturation, lightnessShift } = getCoverPalette(musicalKey, nextRandom);
 
   // Faster songs ripple more: 1 to 2.5 waves across, 1.5 to 5 units high.
   const tempoFactor = tempoBpm ? Math.min(Math.max((tempoBpm - 60) / 120, 0), 1) : 0.35;
@@ -182,5 +199,63 @@ export function getCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput): Cove
     layers,
     accentPath: `M ${buildCurve(accentBoundary)}`,
     accentStrokeWidth: 1.6,
+  };
+}
+
+/** One filled ring (a circle; smaller rings are drawn over larger ones). */
+export interface CoverRing {
+  radius: number;
+  color: string;
+}
+
+/** Everything needed to draw a "rings" cover on a 100 × 100 canvas. */
+export interface RingsCoverDesign {
+  backgroundColor: string;
+  centerX: number;
+  centerY: number;
+  /** Largest first. */
+  rings: CoverRing[];
+  /** Radius and width of the accent ring. */
+  accentRadius: number;
+  accentStrokeWidth: number;
+}
+
+/** The "rings" cover. Same input → same cover; ring count follows the tempo like layers do. */
+export function getRingsCoverDesign({ seed, musicalKey, tempoBpm }: CoverInput): RingsCoverDesign {
+  const nextRandom = createSeededSource(`rings:${seed}`);
+  const { baseHue, saturation, lightnessShift } = getCoverPalette(musicalKey, nextRandom);
+  const ringCount = getLayerCount(tempoBpm) + 2;
+
+  // The drop lands off-centre, so the rings run off two edges.
+  const centerX = 28 + nextRandom() * 44;
+  const centerY = 30 + nextRandom() * 40;
+  // Far enough to cover the farthest corner.
+  const outerRadius = Math.hypot(Math.max(centerX, 100 - centerX), Math.max(centerY, 100 - centerY));
+
+  // Faster songs: rings closer to even spacing. Slow songs: freer, wider gaps.
+  const tempoFactor = tempoBpm ? Math.min(Math.max((tempoBpm - 60) / 120, 0), 1) : 0.35;
+  const jitter = 0.5 * (1 - tempoFactor) + 0.15;
+  const widths = Array.from({ length: ringCount }, () => 1 - jitter / 2 + nextRandom() * jitter);
+  const totalWidth = widths.reduce((sum, width) => sum + width, 0);
+
+  const rings: CoverRing[] = [];
+  let radius = outerRadius;
+  for (let ringIndex = 0; ringIndex < ringCount; ringIndex += 1) {
+    // Outer rings dark, the centre light.
+    const depth = 1 - ringIndex / Math.max(1, ringCount - 1);
+    const hue = baseHue + (ringIndex % 2 === 0 ? -1 : 1) * (5 + nextRandom() * 7);
+    rings.push({ radius, color: hslToHex(hue, saturation + depth * 6, 70 - depth * 50 + lightnessShift) });
+    radius -= (outerRadius * 0.92 * widths[ringIndex]) / totalWidth;
+  }
+
+  // The accent ring sits on a boundary in the middle of the set.
+  const accentIndex = 1 + Math.floor(nextRandom() * Math.max(1, ringCount - 2));
+  return {
+    backgroundColor: hslToHex(baseHue, saturation * 0.6, 18 + lightnessShift / 2),
+    centerX,
+    centerY,
+    rings,
+    accentRadius: rings[accentIndex]?.radius ?? rings[0].radius / 2,
+    accentStrokeWidth: 1.4,
   };
 }

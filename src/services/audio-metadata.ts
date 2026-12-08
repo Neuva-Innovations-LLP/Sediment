@@ -7,8 +7,9 @@
  * can show it with <Image>.
  *
  * Nothing is stored in the database: tags are read again when needed and kept
- * in memory for the session. Files never change after they are attached, so
- * the in-memory result stays valid.
+ * in memory for the session. When Sediment rewrites a file's tags
+ * (services/file-tags-service.ts) the cached result is dropped and screens
+ * showing it are told to read it again.
  */
 
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
@@ -86,7 +87,18 @@ export function getAudioMetadataAsync(audioPath: string): Promise<AudioMetadata 
   return loading;
 }
 
-/** Forgets a path's tags (call when its file is replaced or deleted). */
+/** Called with the path whose tags changed. */
+type MetadataListener = (audioPath: string) => void;
+const metadataListeners = new Set<MetadataListener>();
+
+/** Calls `listener` when a file's tags are forgotten. Returns the unsubscribe function. */
+export function subscribeToMetadataChanges(listener: MetadataListener): () => void {
+  metadataListeners.add(listener);
+  return () => metadataListeners.delete(listener);
+}
+
+/** Forgets a path's tags (call when its file is replaced or deleted); screens showing them read them again. */
 export function forgetAudioMetadata(audioPath: string): void {
   metadataByAudioPath.delete(audioPath);
+  for (const listener of [...metadataListeners]) listener(audioPath);
 }

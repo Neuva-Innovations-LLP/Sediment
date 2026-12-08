@@ -1,7 +1,9 @@
 /**
  * engines/practice.ts
  *
- * Rules for the practice tools on a song's page. Pure, so they're unit-tested.
+ * Rules for the practice tools on a song's page, and the playback speeds
+ * offered everywhere (Now Playing and the song's page use the same list).
+ * Pure, so they're unit-tested.
  * - Speed slows a part down without changing its key.
  * - Pitch moves it up or down in semitones the way a tape machine does
  *   (varispeed): it gets faster as it goes higher. The phone's audio player
@@ -10,8 +12,13 @@
  * - A–B loop repeats a chosen section: first tap sets A, second sets B, third clears.
  */
 
-/** Speeds offered, in the order the Speed button cycles through them. */
-export const PRACTICE_SPEEDS = [1, 0.75, 0.5] as const;
+/** Speeds offered by every player, slowest first. Pitch is kept at each. */
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5] as const;
+
+/** "Normal" for 1, else "0.75×". */
+export function formatSpeed(speed: number): string {
+  return speed === 1 ? 'Normal' : `${speed}×`;
+}
 
 /** Semitone shifts offered in the Pitch sheet. */
 export const PRACTICE_SEMITONES = [-3, -2, -1, 0, 1, 2, 3] as const;

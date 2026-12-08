@@ -23,11 +23,15 @@ export interface MusicTrack {
   title: string;
   /** Take name, or key and tempo; null when there's nothing to add. */
   subtitle: string | null;
+  /** The take's name when this is a take rather than the main recording (kept to rebuild the subtitle). */
+  detail: string | null;
   audioPath: string;
   durationMs: number | null;
   tempoBpm: number | null;
   /** Stored key ("A minor"), used to colour the generated cover. */
   musicalKey: string | null;
+  /** Artist the user typed for the song, if any. */
+  artist: string | null;
   lyrics: string | null;
 }
 
@@ -54,10 +58,12 @@ export function fragmentToTrack(fragment: Fragment): MusicTrack | null {
     fragmentId: fragment.id,
     title: fragment.title ?? 'Untitled idea',
     subtitle: makeSubtitle(null, fragment),
+    detail: null,
     audioPath: fragment.audioPath,
     durationMs: fragment.durationMs,
     tempoBpm: fragment.tempoBpm,
     musicalKey: fragment.musicalKey,
+    artist: fragment.artist,
     lyrics: fragment.body,
   };
 }
@@ -69,10 +75,12 @@ export function listenTrackToMusicTrack(track: ListenTrack): MusicTrack {
     fragmentId: track.fragment.id,
     title: track.fragment.title ?? 'Untitled idea',
     subtitle: makeSubtitle(track.takeName, track.fragment),
+    detail: track.takeName,
     audioPath: track.audioPath,
     durationMs: track.durationMs,
     tempoBpm: track.fragment.tempoBpm,
     musicalKey: track.fragment.musicalKey,
+    artist: track.fragment.artist,
     lyrics: track.fragment.body,
   };
 }
@@ -88,10 +96,12 @@ export function playlistEntriesToTracks(entries: readonly PlaylistEntry[], fragm
       fragmentId: entry.fragmentId,
       title: entry.title,
       subtitle: makeSubtitle(entry.detail, fragment),
+      detail: entry.detail,
       audioPath: entry.mediaPath,
       durationMs: entry.durationMs,
       tempoBpm: fragment.tempoBpm,
       musicalKey: fragment.musicalKey,
+      artist: fragment.artist,
       lyrics: fragment.body,
     });
   }
@@ -125,4 +135,35 @@ export function shuffleKeepingFirst(tracks: readonly MusicTrack[], firstIndex: n
 /** Total length of tracks with a known duration. */
 export function getTotalDurationMs(tracks: readonly MusicTrack[]): number {
   return tracks.reduce((sum, track) => sum + (track.durationMs ?? 0), 0);
+}
+
+/**
+ * The track with its idea's current title, key, tempo, artist and lyrics, so
+ * edits show in the player while it plays. Returns the same object when
+ * nothing changed (so React skips the re-render). The audio is never changed.
+ */
+export function refreshTrackDetails(track: MusicTrack, fragment: Fragment): MusicTrack {
+  const refreshed: MusicTrack = {
+    ...track,
+    title: fragment.title ?? 'Untitled idea',
+    subtitle: makeSubtitle(track.detail, fragment),
+    tempoBpm: fragment.tempoBpm,
+    musicalKey: fragment.musicalKey,
+    artist: fragment.artist,
+    lyrics: fragment.body,
+  };
+  const hasChanged = (Object.keys(refreshed) as (keyof MusicTrack)[]).some((field) => refreshed[field] !== track[field]);
+  return hasChanged ? refreshed : track;
+}
+
+/** Every track refreshed from `fragmentsById`; the same array when nothing changed. Tracks whose idea is gone stay as they were. */
+export function refreshQueueDetails(queue: readonly MusicTrack[], fragmentsById: ReadonlyMap<string, Fragment>): MusicTrack[] {
+  let hasChanged = false;
+  const refreshedQueue = queue.map((track) => {
+    const fragment = fragmentsById.get(track.fragmentId);
+    const refreshed = fragment ? refreshTrackDetails(track, fragment) : track;
+    if (refreshed !== track) hasChanged = true;
+    return refreshed;
+  });
+  return hasChanged ? refreshedQueue : (queue as MusicTrack[]);
 }

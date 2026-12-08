@@ -1,13 +1,18 @@
 /**
  * hooks/use-focus-data.ts
  *
- * Loads data from the database every time a screen comes into focus.
- * Because the database is the source of truth (docs/ARCHITECTURE.md §1),
- * this is how every screen stays up to date after edits on other screens.
+ * Loads data from the database every time a screen comes into focus, and
+ * again whenever the database changes while the screen is in focus (see
+ * data/data-changes.ts). Because the database is the source of truth
+ * (docs/ARCHITECTURE.md §1), this is how every screen stays up to date, both
+ * after edits on other screens and after changes made in the background
+ * (a sheet, the music player, an import finishing).
  */
 
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+
+import { subscribeToDataChanges } from '@/data/data-changes';
 
 /** What the hook returns to a screen. */
 export interface FocusData<Value> {
@@ -22,7 +27,8 @@ export interface FocusData<Value> {
 }
 
 /**
- * Runs `loadAsync` on focus and whenever `reloadAsync` is called.
+ * Runs `loadAsync` on focus, on every database change while focused, and
+ * whenever `reloadAsync` is called.
  * `loadAsync` should be stable (wrap it in useCallback) to avoid reload loops.
  */
 export function useFocusData<Value>(loadAsync: () => Promise<Value>): FocusData<Value> {
@@ -52,6 +58,7 @@ export function useFocusData<Value>(loadAsync: () => Promise<Value>): FocusData<
   useFocusEffect(
     useCallback(() => {
       void reloadAsync();
+      return subscribeToDataChanges(() => void reloadAsync());
     }, [reloadAsync])
   );
 

@@ -5,7 +5,7 @@
 Record a hum or write a lyric line in one tap. Ideas sink out of sight, so there's no growing list to feel guilty about, then resurface weeks or months later, when you can hear them fresh. Ideas worth working on move to a small Workbench, where they collect lyrics, takes, stems and videos until they become songs.
 
 - Works fully offline. No account, no cloud, no ads, no analytics. Release builds don't even have the internet permission.
-- Your recordings and lyrics never leave the phone unless you share them or make a backup.
+- Your recordings and lyrics never leave the phone unless you share them, make a backup, or pick a library folder.
 - Backups are plain ZIP files (audio, video, markdown, JSON) that you can open without the app.
 - Open source under the Apache License 2.0.
 
@@ -19,40 +19,51 @@ Made by Neuva Innovations LLP, Thrissur, Kerala, India.
 - **Import** old voice memos with their original dates, so years of recordings sink into the right place.
 
 **Get ideas back**
-- **Dive** brings up three old ideas at once. Keep one, send it back down, or release it.
+- **Dive** brings up three old ideas at once. Keep one, send it back down, combine it into another idea, or release it.
+- **Combine** joins an old idea into a Workbench song (or any titled idea): its recordings become takes, its words are added under the lyrics, and the original stays restorable for 30 days.
 - A daily **Tide** notification at a time you choose offers one idea to hear.
 - What comes back is chosen by age, how often you've seen it and how you decided last time, with some randomness kept in on purpose. Personalisation that learns from your choices on the phone is planned ([design](docs/planning/RECOMMENDATION_ENGINE.md)).
 
 **Work on songs**
 - The **Workbench** holds up to five ideas you're actively working on.
 - Each idea is a song sheet: title, lyrics and chords, key and tempo, and the main recording.
-- **File info**: recordings from a DAW or another app show what their tags say (artist, album, year, genre, composer, comment, format). A key or tempo in the tags fills the idea's own, and imports take their title from the tags.
+- **Song details**: title, artist, album artist, album, year, genre, composer and comment, filled from the recording file's tags and editable. Saving writes them back into the file (MP3, M4A, FLAC and WAV), along with the lyrics, key and tempo, so other apps show the same details. Imports take every tag, lyrics included.
+- **Find key and tempo**: Sediment listens to the recording on the phone and suggests the key, the tempo (with half and double time), how far the tuning is from A = 440, and the level (with a clipping warning).
 - **Takes**: record or attach more versions of the same song.
 - **Practice tools** on every recording: slow down without changing the key, shift pitch by semitones (tape-style), loop the whole thing or just an A–B section, and play a click at the song's tempo.
+- **Save as new song**: keep a slowed-down or transposed version, or cut the A–B section out as its own clip, with fades, evened-out volume and the equaliser if you like. The key and tempo follow the change; the original stays as it is.
 - **Stems**: add the separate tracks exported from your DAW (vocals, guitar, drums…). The mixer plays them in sync, with mute and solo on each track.
 - **Videos**: keep rehearsal clips or live takes with the song.
 - **Share** an idea to another app: the recording if it has one, otherwise the title and text.
 
 **Library: use it as a music player**
 - Every idea you give a title becomes a **song** in the Library. Untitled hums stay in the Sink.
+- **Add audio files** from the phone straight from the Library.
 - **Stations**: Workbench, Last 3 days, and Sink radio (old ideas, one at a time).
 - **Playlists** mix songs, takes and videos into a running order: a set list, a demo order, an EP.
-- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. Playback continues with the screen off, with lock-screen controls.
+- A **mini-player** stays above the tabs. **Now Playing** has shuffle, repeat, speed, a sleep timer, lyrics and the queue. A song's attached video plays silently behind it, in time with the music; pull it down to watch it full screen with just the position bar and play/pause. Playback continues with the screen off, with lock-screen controls.
+- Everything updates live: edit a title, lyrics or a playlist and every open screen, the mini-player and Now Playing change straight away.
 - Play, pause, skips and seeks fade briefly instead of cutting, and the sleep timer fades out.
 - **Covers**: a file's own artwork is shown when it has one. Otherwise each song gets generated layers of sediment, coloured by its key and layered by its tempo, with the app's accent line through it.
 
 **Tools**
-- **Metronome** with tap tempo and accented first beat. It's a sample-accurate loop, so it keeps time.
-- **Reference tone** for any note (A = 440 Hz), to tune or find the key.
+- **Tuner**: play or sing a note and the microphone shows how many cents off it is. Reference notes to tune by ear, and concert pitch from 430 to 450 Hz.
+- **Metronome** with tap tempo and accented first beat (a sample-accurate loop, so it keeps time), plus delay times for any tempo.
+- **Chords & keys**: the seven chords of any key, progressions you can hear at your tempo, and where to put a capo.
+- **Transpose**: paste a chord sheet and move it to a key that suits your voice. Lyrics stay as they are.
+- **Lyric pad**: syllables per line and the rhyme scheme as you write, then share it or save it as an idea.
 
 **Make it yours**
-- Three colour themes (Ember, Paper, Black) and any accent colour, from swatches or a hex code.
+- Six colour themes (Ember, Paper, Black, Midnight, Forest, Plum) and any accent colour: a swatch, the colour picker, or a hex code.
+- Two cover styles: Layers and Rings.
+- A five-band **equaliser** with presets, live on the music player and used when you save a new version of a recording.
 
 **Keep it safe**
-- **Backup** to a folder you choose (for example one your Drive or Syncthing app syncs) or through the share sheet. Restore merges and never overwrites.
+- **Library folder**: pick a folder in Google Drive, OneDrive, Dropbox, iCloud Drive or Syncthing and Sediment keeps your whole library there (recordings, videos, lyrics, details, playlists), updated by itself after each change. The phone keeps its working copy so everything works offline; the cloud app does the uploading.
+- **Backup** as one ZIP to that folder or through the share sheet. Restore from a ZIP or a library folder merges and never overwrites.
 - **Release** deletes an idea after 30 days, and you can restore it until then.
 
-Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead. Effects such as reverb and pitch shifting that keeps the tempo need a native audio engine, which isn't in the app yet. The same engine would let Sediment detect key and tempo from the audio itself; today they come from the file's tags or from you.
+Splitting a mixed song into vocals and instruments isn't possible offline without a large AI model, so Sediment plays stems that you export separately instead. Effects such as reverb and pitch shifting that keeps the tempo need a native audio engine, which isn't in the app yet.
 
 ## Run it
 
@@ -63,7 +74,7 @@ npm install
 npx expo start          # then open the app in a development build
 ```
 
-The app uses native modules that Expo Go doesn't include (background audio, video, SVG). Install a development build, and make a new one whenever a native library is added:
+The app uses native modules that Expo Go doesn't include (background audio, video, SVG, audio decoding). Install a development build, and make a new one whenever a native library is added:
 
 ```bash
 npx eas-cli@latest build --profile development --platform android
@@ -86,7 +97,7 @@ SEDIMENT_RELEASE=1 npx expo prebuild --clean
 
 ## How it's built
 
-Expo SDK 58, React Native, TypeScript (strict), Expo Router, expo-sqlite, expo-audio, expo-video, expo-file-system, react-native-svg.
+Expo SDK 58, React Native, TypeScript (strict), Expo Router, expo-sqlite, expo-audio, expo-video, expo-file-system, react-native-svg, react-native-audio-api (decoding and offline rendering only: key and tempo detection, saving new versions).
 
 ```
 src/app       screens (Expo Router)

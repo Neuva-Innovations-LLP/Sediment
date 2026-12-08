@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { formatDuration } from '@/core/labels';
+import { useDragScrollLock } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, SPACING } from '@/ui/theme';
 
 /** How close (seconds) the player's position must come to a seek target to count as arrived. */
@@ -35,6 +36,7 @@ interface ProgressBarProps {
 /** Scrubbable progress bar. */
 export function ProgressBar({ currentSeconds, durationSeconds, onSeek, hasTimes = true, loopStartSeconds = null, loopEndSeconds = null }: ProgressBarProps) {
   const [width, setWidth] = useState(0);
+  const dragLock = useDragScrollLock();
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [pendingSeekSeconds, setPendingSeekSeconds] = useState<number | null>(null);
   const safeCurrentSeconds = Math.min(Math.max(currentSeconds, 0), durationSeconds > 0 ? durationSeconds : currentSeconds);
@@ -60,15 +62,23 @@ export function ProgressBar({ currentSeconds, durationSeconds, onSeek, hasTimes 
         onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => durationSeconds > 0}
         onMoveShouldSetResponder={() => durationSeconds > 0}
-        onResponderGrant={(event) => setDragRatio(ratioFromEvent(event))}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(event) => {
+          dragLock.begin();
+          setDragRatio(ratioFromEvent(event));
+        }}
         onResponderMove={(event) => setDragRatio(ratioFromEvent(event))}
         onResponderRelease={(event) => {
+          dragLock.end();
           const targetSeconds = ratioFromEvent(event) * durationSeconds;
           setPendingSeekSeconds(targetSeconds);
           onSeek(targetSeconds);
           setDragRatio(null);
         }}
-        onResponderTerminate={() => setDragRatio(null)}
+        onResponderTerminate={() => {
+          dragLock.end();
+          setDragRatio(null);
+        }}
         accessibilityRole="adjustable"
         accessibilityLabel="Playback position"
         accessibilityValue={{ min: 0, max: Math.round(durationSeconds), now: Math.round(currentSeconds) }}

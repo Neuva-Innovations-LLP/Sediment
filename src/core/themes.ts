@@ -8,29 +8,52 @@
  * - Ember: the original warm dark theme (default).
  * - Paper: light, warm off-white, for daylight and people who prefer it.
  * - Black: pure black backgrounds, for OLED screens and night use.
- * Every theme keeps the same character: warm greys, one accent colour.
+ * - Midnight: deep blue-grey, cooler, with a sky-blue accent.
+ * - Forest: dark green-grey, with a moss accent.
+ * - Plum: dark wine, with a rose accent.
+ * Every theme keeps the same character: muted greys, one accent colour.
+ *
+ * The preference also holds the cover style (core/cover-art.ts), because it
+ * is applied the same way: read at start-up, changed with a restart.
  */
 
 import { getReadableTextColor, normalizeHexColor } from './colors';
 import type { SinkLayer } from './types';
 
 /** Theme ids, in the order Settings shows them. */
-export const THEME_IDS = ['ember', 'paper', 'black'] as const;
+export const THEME_IDS = ['ember', 'paper', 'black', 'midnight', 'forest', 'plum'] as const;
 
 /** A theme id. */
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** Display names. */
-export const THEME_NAMES: Record<ThemeId, string> = { ember: 'Ember', paper: 'Paper', black: 'Black' };
+export const THEME_NAMES: Record<ThemeId, string> = {
+  ember: 'Ember',
+  paper: 'Paper',
+  black: 'Black',
+  midnight: 'Midnight',
+  forest: 'Forest',
+  plum: 'Plum',
+};
+
+/** How generated covers are drawn: waved layers of sediment, or rings like ripples from a drop. */
+export const COVER_STYLES = ['layers', 'rings'] as const;
+
+/** A cover style id. */
+export type CoverStyle = (typeof COVER_STYLES)[number];
+
+/** Display names. */
+export const COVER_STYLE_NAMES: Record<CoverStyle, string> = { layers: 'Layers', rings: 'Rings' };
 
 /** What the user picked. A null accent means the theme's own. */
 export interface ThemePreference {
   themeId: ThemeId;
   accentHex: string | null;
+  coverStyle: CoverStyle;
 }
 
 /** First launch, and whenever the stored choice can't be read. */
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = { themeId: 'ember', accentHex: null };
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = { themeId: 'ember', accentHex: null, coverStyle: 'layers' };
 
 /** Accent swatches offered in Settings (the first is the brand orange). */
 export const ACCENT_SWATCHES = [
@@ -76,7 +99,7 @@ export interface ThemeDefinition {
   sinkLayerColors: Record<SinkLayer, string>;
 }
 
-/** The three themes. */
+/** Every theme. */
 export const THEMES: Record<ThemeId, ThemeDefinition> = {
   ember: {
     isLight: false,
@@ -129,6 +152,57 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     },
     sinkLayerColors: { surface: '#3A3229', shallows: '#2B2520', deep: '#1C1916', abyss: '#0F0D0C' },
   },
+  midnight: {
+    isLight: false,
+    colors: {
+      background: '#0B1016',
+      surface: '#131A22',
+      surfaceRaised: '#1C2530',
+      border: '#26313D',
+      textPrimary: '#E8EEF4',
+      textSecondary: '#A0ACB8',
+      textMuted: '#66727E',
+      accent: '#5F9FD8',
+      recording: '#FF5A4F',
+      rescue: '#8FCB9B',
+      release: '#E07A6E',
+    },
+    sinkLayerColors: { surface: '#2A3A4C', shallows: '#203041', deep: '#172433', abyss: '#0F1924' },
+  },
+  forest: {
+    isLight: false,
+    colors: {
+      background: '#0E120E',
+      surface: '#161C16',
+      surfaceRaised: '#20281F',
+      border: '#2A3329',
+      textPrimary: '#EEF0E6',
+      textSecondary: '#A6AD9C',
+      textMuted: '#6D7566',
+      accent: '#8DB570',
+      recording: '#FF5347',
+      rescue: '#A9D18E',
+      release: '#D9806A',
+    },
+    sinkLayerColors: { surface: '#39432F', shallows: '#2C3526', deep: '#21281D', abyss: '#161B14' },
+  },
+  plum: {
+    isLight: false,
+    colors: {
+      background: '#120D12',
+      surface: '#1C151C',
+      surfaceRaised: '#281F28',
+      border: '#332833',
+      textPrimary: '#F3ECF2',
+      textSecondary: '#B0A3AE',
+      textMuted: '#7A6D78',
+      accent: '#E2697F',
+      recording: '#FF4F5E',
+      rescue: '#9CCB8E',
+      release: '#E08A7A',
+    },
+    sinkLayerColors: { surface: '#45313F', shallows: '#372733', deep: '#291E27', abyss: '#1C141B' },
+  },
 };
 
 /** The app's colours for a preference: the theme, with the custom accent if one is set. */
@@ -144,13 +218,18 @@ export function parseThemePreference(storedJson: string | null): ThemePreference
   try {
     const parsed = JSON.parse(storedJson) as Partial<ThemePreference>;
     const themeId = THEME_IDS.find((candidate) => candidate === parsed.themeId) ?? DEFAULT_THEME_PREFERENCE.themeId;
-    return { themeId, accentHex: normalizeHexColor(parsed.accentHex) };
+    const coverStyle = COVER_STYLES.find((candidate) => candidate === parsed.coverStyle) ?? DEFAULT_THEME_PREFERENCE.coverStyle;
+    return { themeId, accentHex: normalizeHexColor(parsed.accentHex), coverStyle };
   } catch {
     return DEFAULT_THEME_PREFERENCE;
   }
 }
 
-/** True if two preferences give the same colours. */
+/** True if two preferences look the same (theme, accent and cover style). */
 export function isSameThemePreference(first: ThemePreference, second: ThemePreference): boolean {
-  return first.themeId === second.themeId && normalizeHexColor(first.accentHex) === normalizeHexColor(second.accentHex);
+  return (
+    first.themeId === second.themeId &&
+    normalizeHexColor(first.accentHex) === normalizeHexColor(second.accentHex) &&
+    first.coverStyle === second.coverStyle
+  );
 }

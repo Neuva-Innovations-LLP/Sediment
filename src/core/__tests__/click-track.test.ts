@@ -1,19 +1,18 @@
 /**
  * core/__tests__/click-track.test.ts
  *
- * The generated metronome bar has an exact length and a valid header; tap
- * tempo averages taps.
+ * The generated metronome bar has an exact length and a valid header.
+ * (Tempo limits and tap tempo are tested with core/musical-details.)
  */
 
 import {
   buildClickTrackWav,
   buildToneWav,
   CLICK_SAMPLE_RATE,
-  clampBpm,
   getNoteFrequencyHz,
   getSamplesPerBeat,
-  getTapTempoBpm,
   getTempoMarking,
+  getNoteDurations,
 } from '@/core/click-track';
 
 describe('buildClickTrackWav', () => {
@@ -46,20 +45,6 @@ describe('buildClickTrackWav', () => {
   });
 });
 
-describe('tempo helpers', () => {
-  it('clamps tempo', () => {
-    expect(clampBpm(10)).toBe(30);
-    expect(clampBpm(500)).toBe(300);
-    expect(clampBpm(99.6)).toBe(100);
-  });
-
-  it('works out tap tempo and restarts after a long pause', () => {
-    expect(getTapTempoBpm([0])).toBeNull();
-    expect(getTapTempoBpm([0, 500, 1000, 1500])).toBe(120);
-    expect(getTapTempoBpm([0, 500, 6000, 6600])).toBe(100);
-  });
-});
-
 describe('reference tone', () => {
   it('tunes A4 to 440 Hz and C4 to about 261.6 Hz', () => {
     expect(getNoteFrequencyHz(9)).toBe(440);
@@ -85,5 +70,13 @@ describe('getTempoMarking', () => {
     expect(getTempoMarking(90)).toBe('Andante');
     expect(getTempoMarking(120)).toBe('Allegro');
     expect(getTempoMarking(210)).toBe('Prestissimo');
+  });
+});
+
+describe('getNoteDurations', () => {
+  it('gives delay times at 120 BPM', () => {
+    const quarter = getNoteDurations(120).find((duration) => duration.name === '1/4');
+    expect(quarter).toEqual({ name: '1/4', straightMs: 500, dottedMs: 750, tripletMs: 333.3 });
+    expect(getNoteDurations(120)[0].straightMs).toBe(2000);
   });
 });

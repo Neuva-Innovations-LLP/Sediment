@@ -5,27 +5,33 @@
  * artwork if it has one), title and the file's artist, a
  * scrubbable position bar, shuffle / previous / play / next / repeat, then a
  * row of tools: speed (keeps pitch), sleep timer, lyrics and the queue.
+ * When the song has a video attached, it plays silently behind everything in
+ * time with the music, in place of the cover (the Video chip turns it off).
+ * Pulling the video down (or tapping it) shows it full screen with only the
+ * position bar and play / pause; swipe or press back to return.
+ * Lyrics are the song's own, or else the ones stored in the file.
  * "Practice" opens the song's page, where pitch, A–B loop and the metronome
  * live.
  */
 
-import { useAudioPlaylistStatus } from 'expo-audio';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/labels';
 import { useAudioMetadata } from '@/hooks/use-audio-metadata';
-import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type SleepTimer } from '@/hooks/use-music-player';
+import { useFragmentVideos } from '@/hooks/use-fragment-videos';
+import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type SleepTimer, useMusicStatus } from '@/hooks/use-music-player';
+import { BackgroundVideo } from '@/ui/components/background-video';
 import { CoverArt } from '@/ui/components/cover-art';
+import { ImmersiveVideoControls, VIDEO_SWIPE_DISTANCE, VideoPullArea } from '@/ui/components/immersive-video';
 import { OptionSheet, type SheetOption } from '@/ui/components/option-sheet';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { SpeedSheet } from '@/ui/components/speed-sheet';
 import { Icon, type IconName } from '@/ui/icons';
+import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SPACING, TYPE } from '@/ui/theme';
-
-/** Speeds offered in the speed sheet. Pitch is kept at every speed. */
-const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5] as const;
 
 /** Sleep timer lengths in minutes. */
 const SLEEP_MINUTES = [15, 30, 45, 60] as const;
@@ -35,13 +41,18 @@ type Panel = 'lyrics' | 'queue';
 
 export default function NowPlayingScreen() {
   const player = useMusicPlayer();
-  const status = useAudioPlaylistStatus(player.playlist);
+  const status = useMusicStatus();
   const { track, index } = useCurrentTrack();
   const progress = usePlaybackProgress();
   const fileMetadata = useAudioMetadata(track?.audioPath);
   const { width: windowWidth } = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>('lyrics');
   const [openSheet, setOpenSheet] = useState<'speed' | 'timer' | null>(null);
+  const videos = useFragmentVideos(track?.fragmentId);
+  const [isVideoOn, setIsVideoOn] = useState(true);
+  const [isVideoFullScreen, setIsVideoFullScreen] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollYRef = useRef(0);
 
   if (!track) {
     return (
@@ -56,12 +67,10 @@ export default function NowPlayingScreen() {
 
   const coverSize = Math.min(windowWidth - SPACING.lg * 2, 420);
   const upNext = player.queue.slice(index + 1);
+  const backgroundVideo = isVideoOn ? videos[0] : undefined;
+  const lyrics = track.lyrics ?? fileMetadata?.lyrics ?? null;
+  const isShowingFullScreenVideo = isVideoFullScreen && backgroundVideo !== undefined;
 
-  const speedOptions: SheetOption[] = PLAYBACK_RATES.map((rate) => ({
-    label: rate === 1 ? 'Normal' : `${rate}×`,
-    isSelected: player.playbackRate === rate,
-    onSelect: () => player.setPlaybackRate(rate),
-  }));
   const timerOptions: SheetOption[] = [
     ...SLEEP_MINUTES.map((minutes) => ({
       label: `${minutes} minutes`,
@@ -72,8 +81,38 @@ export default function NowPlayingScreen() {
     { label: 'Off', isSelected: player.sleepTimer === null, onSelect: () => player.setSleepTimer(null) },
   ];
 
+  // Kept as one element in both views, so the video doesn't restart when going full screen.
+  const videoLayer = backgroundVideo && (
+    <BackgroundVideo
+      key={backgroundVideo.id}
+      videoPath={backgroundVideo.audioPath}
+      isPlaying={status.playing}
+      currentSeconds={progress.currentSeconds}
+      playbackRate={player.playbackRate}
+      isFullScreen={isShowingFullScreenVideo}
+    />
+  );
+
+  if (isShowingFullScreenVideo) {
+    return (
+      <View style={styles.fullScreenVideo}>
+        {videoLayer}
+        <ImmersiveVideoControls
+          key={track.trackId}
+          isPlaying={status.playing}
+          currentSeconds={progress.currentSeconds}
+          durationSeconds={progress.durationSeconds}
+          onSeek={player.seekTo}
+          onTogglePlay={player.togglePlayPause}
+          onClose={() => setIsVideoFullScreen(false)}
+        />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      {videoLayer}
       <View style={styles.topBar}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={() => router.back()} hitSlop={12} style={styles.topButton}>
           <Icon name="chevron-down" size={28} />
@@ -95,7 +134,23 @@ export default function NowPlayingScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <LockableScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(event) => {
+          scrollYRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        onScrollEndDrag={(event) => {
+          // iOS lets the page be pulled past the top: that opens the video too.
+          if (backgroundVideo && event.nativeEvent.contentOffset.y < -VIDEO_SWIPE_DISTANCE) setIsVideoFullScreen(true);
+        }}
+      >
+        {backgroundVideo ? (
+          // The video shows through here, where the cover would be.
+          <VideoPullArea height={coverSize * 0.8} scrollRef={scrollRef} scrollYRef={scrollYRef} onOpen={() => setIsVideoFullScreen(true)} />
+        ) : (
         <View style={styles.coverWrap}>
           <CoverArt
             seed={track.fragmentId}
@@ -106,14 +161,15 @@ export default function NowPlayingScreen() {
             radius={RADIUS.lg}
           />
         </View>
+        )}
 
         <View style={styles.titleBlock}>
           <Text style={styles.title} numberOfLines={2}>
             {track.title}
           </Text>
-          {fileMetadata?.artist && (
+          {(track.artist ?? fileMetadata?.artist) && (
             <Text style={styles.artist} numberOfLines={1}>
-              {fileMetadata.artist}
+              {track.artist ?? fileMetadata?.artist}
             </Text>
           )}
           {track.subtitle && <Text style={styles.subtitle}>{track.subtitle}</Text>}
@@ -147,13 +203,14 @@ export default function NowPlayingScreen() {
           <ToolChip icon="timer" label={formatSleepTimer(player.sleepTimer)} isActive={player.sleepTimer !== null} onPress={() => setOpenSheet('timer')} />
           <ToolChip icon="lyrics" label="Lyrics" isActive={panel === 'lyrics'} onPress={() => setPanel('lyrics')} />
           <ToolChip icon="queue" label="Up next" isActive={panel === 'queue'} onPress={() => setPanel('queue')} />
+          {videos.length > 0 && <ToolChip icon="video" label="Video" isActive={isVideoOn} onPress={() => setIsVideoOn((current) => !current)} />}
         </View>
 
         {panel === 'lyrics' && (
           <View style={styles.panel}>
-            {track.lyrics ? (
+            {lyrics ? (
               <Text style={styles.lyrics} selectable>
-                {track.lyrics}
+                {lyrics}
               </Text>
             ) : (
               <Text style={styles.emptyText}>No lyrics for this song. Add them on its page.</Text>
@@ -202,9 +259,9 @@ export default function NowPlayingScreen() {
           </View>
           <Icon name="chevron-right" size={20} color={COLORS.textSecondary} />
         </Pressable>
-      </ScrollView>
+      </LockableScrollView>
 
-      <OptionSheet isVisible={openSheet === 'speed'} title="Speed" note="Pitch stays the same at every speed." options={speedOptions} onClose={() => setOpenSheet(null)} />
+      <SpeedSheet isVisible={openSheet === 'speed'} speed={player.playbackRate} onSelect={player.setPlaybackRate} onClose={() => setOpenSheet(null)} />
       <OptionSheet isVisible={openSheet === 'timer'} title="Sleep timer" note="Playback pauses when the timer ends." options={timerOptions} onClose={() => setOpenSheet(null)} />
     </SafeAreaView>
   );
@@ -272,6 +329,7 @@ const PLAY_BUTTON_SIZE = 72;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
+  fullScreenVideo: { flex: 1, backgroundColor: '#000' },
   empty: { alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   topButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

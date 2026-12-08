@@ -7,10 +7,13 @@
  *
  * With `hasPracticeControls`, a row of practice tools follows
  * (engines/practice.ts has the rules):
- * - Speed: 1× → 0.75× → 0.5×, pitch kept so the key stays right.
+ * - Speed: the same speeds as Now Playing (0.5× to 1.5×), pitch kept so the
+ *   key stays right.
  * - Pitch: −3 to +3 semitones, tape-style (speed changes with it).
  * - Loop the whole recording, or A–B to repeat one section.
  * - Click: a metronome at the song's tempo, when the song has one.
+ * - Save as new: with `onSaveAsNew`, once speed, pitch or an A–B section is
+ *   set, hands those changes to the parent, which renders a new song.
  *
  * On play it takes over the lock-screen / notification controls, which keeps
  * it playing in the background and pauses the music player.
@@ -23,6 +26,7 @@ import { useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-aud
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { RenderChanges } from '@/engines/audio-render';
 import {
   advanceLoopPoints,
   formatSemitones,
@@ -30,7 +34,6 @@ import {
   getPracticeRate,
   NO_LOOP,
   PRACTICE_SEMITONES,
-  PRACTICE_SPEEDS,
   shouldJumpToLoopStart,
 } from '@/engines/practice';
 import { useLoopingSound } from '@/hooks/use-looping-sound';
@@ -39,6 +42,7 @@ import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
 import { getClickTrackUri } from '@/services/generated-sounds';
 import { OptionSheet } from '@/ui/components/option-sheet';
 import { ProgressBar } from '@/ui/components/progress-bar';
+import { SpeedSheet } from '@/ui/components/speed-sheet';
 import { Icon } from '@/ui/icons';
 import { COLORS, FONT_FAMILY, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
 
@@ -58,6 +62,8 @@ interface AudioPlayerBarProps {
   lockScreenTitle?: string;
   /** The song's tempo; enables the Click tool. */
   tempoBpm?: number | null;
+  /** Shows "Save as new" in the practice row; called with what is set now. */
+  onSaveAsNew?: (changes: RenderChanges) => void;
 }
 
 /** Compact audio player for a recording. */
@@ -71,16 +77,24 @@ export function AudioPlayerBar(props: AudioPlayerBarProps) {
 }
 
 /** The actual player; only mounted when the file exists. */
-function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeControls = false, lockScreenTitle, tempoBpm = null }: AudioPlayerBarProps) {
+function LoadedPlayer({
+  audioPath,
+  knownDurationMs,
+  onFirstPlay,
+  hasPracticeControls = false,
+  lockScreenTitle,
+  tempoBpm = null,
+  onSaveAsNew,
+}: AudioPlayerBarProps) {
   const player = useAudioPlayer({ uri: getAudioFileUri(audioPath) }, { updateInterval: hasPracticeControls ? PRACTICE_UPDATE_INTERVAL_MS : 500 });
   const playerStatus = useAudioPlayerStatus(player);
   const click = useLoopingSound();
   const [hasPlayed, setHasPlayed] = useState(false);
-  const [speedIndex, setSpeedIndex] = useState(0);
+  const [speed, setSpeed] = useState(1);
   const [semitones, setSemitones] = useState(0);
   const [isLooping, setIsLooping] = useState(false);
   const [loopPoints, setLoopPoints] = useState(NO_LOOP);
-  const [isPitchSheetOpen, setIsPitchSheetOpen] = useState(false);
+  const [openSheet, setOpenSheet] = useState<'speed' | 'pitch' | null>(null);
 
   // Give the lock screen back when this player goes away.
   useEffect(() => () => releaseLockScreen(player), [player]);
@@ -122,16 +136,15 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
     player.play();
   };
 
-  const cycleSpeed = () => {
-    const nextSpeedIndex = (speedIndex + 1) % PRACTICE_SPEEDS.length;
-    setSpeedIndex(nextSpeedIndex);
+  const chooseSpeed = (nextSpeed: number) => {
+    setSpeed(nextSpeed);
     setSemitones(0);
-    applyPracticeRate(player, PRACTICE_SPEEDS[nextSpeedIndex], 0);
+    applyPracticeRate(player, nextSpeed, 0);
   };
 
   const choosePitch = (nextSemitones: number) => {
     setSemitones(nextSemitones);
-    setSpeedIndex(0);
+    setSpeed(1);
     applyPracticeRate(player, 1, nextSemitones);
   };
 
@@ -139,6 +152,10 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
     setIsLooping(!isLooping);
     applyLooping(player, !isLooping);
   };
+
+  const section =
+    loopPoints.startSeconds !== null && loopPoints.endSeconds !== null ? { startSeconds: loopPoints.startSeconds, endSeconds: loopPoints.endSeconds } : null;
+  const hasChanges = speed !== 1 || semitones !== 0 || section !== null;
 
   const toggleClick = () => {
     if (!tempoBpm) return;
@@ -173,16 +190,16 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
       {hasPracticeControls && (
         <View style={styles.practiceRow}>
           <ToolChip
-            label={`${PRACTICE_SPEEDS[speedIndex]}×`}
-            isActive={speedIndex !== 0}
-            onPress={cycleSpeed}
+            label={speed === 1 ? 'Speed' : `${speed}×`}
+            isActive={speed !== 1}
+            onPress={() => setOpenSheet('speed')}
             accessibilityLabel="Speed"
             accessibilityHint="Changes speed without changing pitch"
           />
           <ToolChip
             label={semitones === 0 ? 'Pitch' : `${formatSemitones(semitones)} st`}
             isActive={semitones !== 0}
-            onPress={() => setIsPitchSheetOpen(true)}
+            onPress={() => setOpenSheet('pitch')}
             accessibilityLabel="Pitch"
             accessibilityHint="Moves the recording up or down in semitones"
           />
@@ -201,11 +218,23 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
               accessibilityHint="Plays a metronome at the song's tempo"
             />
           ) : null}
+          {onSaveAsNew && hasChanges && (
+            <ToolChip
+              label="Save as new"
+              isActive={false}
+              onPress={() => {
+                if (playerStatus.playing) player.pause();
+                onSaveAsNew({ speed, semitones, section });
+              }}
+              accessibilityHint="Saves this speed, pitch or A–B section as a new song. The original stays as it is."
+            />
+          )}
         </View>
       )}
 
+      <SpeedSheet isVisible={openSheet === 'speed'} speed={speed} onSelect={chooseSpeed} onClose={() => setOpenSheet(null)} />
       <OptionSheet
-        isVisible={isPitchSheetOpen}
+        isVisible={openSheet === 'pitch'}
         title="Pitch"
         note="Moves the recording up or down like a tape machine, so it also gets faster or slower. For a slower part in the same key, use speed instead."
         options={PRACTICE_SEMITONES.map((shift) => ({
@@ -213,7 +242,7 @@ function LoadedPlayer({ audioPath, knownDurationMs, onFirstPlay, hasPracticeCont
           isSelected: shift === semitones,
           onSelect: () => choosePitch(shift),
         }))}
-        onClose={() => setIsPitchSheetOpen(false)}
+        onClose={() => setOpenSheet(null)}
       />
     </View>
   );

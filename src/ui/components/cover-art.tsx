@@ -5,17 +5,19 @@
  * - If the recording file carries its own cover (artworkUri), that is shown.
  * - Otherwise the generated sediment cover from core/cover-art.ts: waved
  *   layers coloured by the song's key, layered by its tempo, with one line of
- *   the accent colour as the brand mark.
+ *   the accent colour as the brand mark; or, with the "rings" style chosen in
+ *   Settings, rings around an off-centre drop with one accent ring.
  * An optional short label (e.g. a station name) is set in the bottom-left
  * corner like a record sleeve.
  */
 
 import { useMemo } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-import { getCoverDesign } from '@/core/cover-art';
-import { COLORS, RADIUS } from '@/ui/theme';
+import { getCoverDesign, getRingsCoverDesign } from '@/core/cover-art';
+import type { CoverStyle } from '@/core/themes';
+import { COLORS, RADIUS, THEME_PREFERENCE } from '@/ui/theme';
 
 interface CoverArtProps {
   /** Usually the idea or playlist id. */
@@ -30,11 +32,21 @@ interface CoverArtProps {
   /** Printed on the sleeve. Keep it to a word or two. */
   label?: string;
   radius?: number;
+  /** Overrides the style chosen in Settings (the Appearance preview uses this). */
+  coverStyle?: CoverStyle;
 }
 
 /** Square cover. */
-export function CoverArt({ seed, size, musicalKey = null, tempoBpm = null, artworkUri = null, label, radius = RADIUS.sm }: CoverArtProps) {
-  const design = useMemo(() => getCoverDesign({ seed, musicalKey, tempoBpm }), [seed, musicalKey, tempoBpm]);
+export function CoverArt({
+  seed,
+  size,
+  musicalKey = null,
+  tempoBpm = null,
+  artworkUri = null,
+  label,
+  radius = RADIUS.sm,
+  coverStyle = THEME_PREFERENCE.coverStyle,
+}: CoverArtProps) {
   return (
     <View
       style={[styles.cover, { width: size, height: size, borderRadius: radius }]}
@@ -44,13 +56,7 @@ export function CoverArt({ seed, size, musicalKey = null, tempoBpm = null, artwo
       {artworkUri ? (
         <Image source={{ uri: artworkUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : (
-        <Svg width={size} height={size} viewBox="0 0 100 100">
-          <Rect x={0} y={0} width={100} height={100} fill={design.backgroundColor} />
-          {design.layers.map((layer, layerIndex) => (
-            <Path key={layerIndex} d={layer.path} fill={layer.color} />
-          ))}
-          <Path d={design.accentPath} stroke={COLORS.accent} strokeWidth={design.accentStrokeWidth} fill="none" />
-        </Svg>
+        <GeneratedCover seed={seed} size={size} musicalKey={musicalKey} tempoBpm={tempoBpm} coverStyle={coverStyle} />
       )}
       {label && (
         <Text style={[styles.label, { fontSize: Math.max(11, size * 0.11) }]} numberOfLines={2}>
@@ -58,6 +64,41 @@ export function CoverArt({ seed, size, musicalKey = null, tempoBpm = null, artwo
         </Text>
       )}
     </View>
+  );
+}
+
+/** The drawn cover, in the chosen style. */
+function GeneratedCover({ seed, size, musicalKey, tempoBpm, coverStyle }: { seed: string; size: number; musicalKey: string | null; tempoBpm: number | null; coverStyle: CoverStyle }) {
+  const layersDesign = useMemo(() => (coverStyle === 'layers' ? getCoverDesign({ seed, musicalKey, tempoBpm }) : null), [coverStyle, seed, musicalKey, tempoBpm]);
+  const ringsDesign = useMemo(() => (coverStyle === 'rings' ? getRingsCoverDesign({ seed, musicalKey, tempoBpm }) : null), [coverStyle, seed, musicalKey, tempoBpm]);
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      {layersDesign && (
+        <>
+          <Rect x={0} y={0} width={100} height={100} fill={layersDesign.backgroundColor} />
+          {layersDesign.layers.map((layer, layerIndex) => (
+            <Path key={layerIndex} d={layer.path} fill={layer.color} />
+          ))}
+          <Path d={layersDesign.accentPath} stroke={COLORS.accent} strokeWidth={layersDesign.accentStrokeWidth} fill="none" />
+        </>
+      )}
+      {ringsDesign && (
+        <>
+          <Rect x={0} y={0} width={100} height={100} fill={ringsDesign.backgroundColor} />
+          {ringsDesign.rings.map((ring, ringIndex) => (
+            <Circle key={ringIndex} cx={ringsDesign.centerX} cy={ringsDesign.centerY} r={ring.radius} fill={ring.color} />
+          ))}
+          <Circle
+            cx={ringsDesign.centerX}
+            cy={ringsDesign.centerY}
+            r={ringsDesign.accentRadius}
+            stroke={COLORS.accent}
+            strokeWidth={ringsDesign.accentStrokeWidth}
+            fill="none"
+          />
+        </>
+      )}
+    </Svg>
   );
 }
 

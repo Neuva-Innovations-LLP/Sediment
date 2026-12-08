@@ -4,7 +4,17 @@
  * Speed vs pitch, and the A–B loop.
  */
 
-import { advanceLoopPoints, formatSemitones, getLoopButtonLabel, getPracticeRate, MIN_LOOP_SECONDS, NO_LOOP, shouldJumpToLoopStart } from '@/engines/practice';
+import {
+  advanceLoopPoints,
+  formatSemitones,
+  formatSpeed,
+  getLoopButtonLabel,
+  getPracticeRate,
+  MIN_LOOP_SECONDS,
+  NO_LOOP,
+  PLAYBACK_SPEEDS,
+  shouldJumpToLoopStart,
+} from '@/engines/practice';
 
 describe('getPracticeRate', () => {
   it('keeps pitch when only the speed changes', () => {
@@ -14,6 +24,12 @@ describe('getPracticeRate', () => {
   it('shifts like a tape machine for semitones, an octave doubling the rate', () => {
     expect(getPracticeRate(1, 12).rate).toBeCloseTo(2);
     expect(getPracticeRate(0.5, -1)).toEqual({ rate: Math.pow(2, -1 / 12), keepsPitch: false });
+  });
+
+  it('offers normal speed among the playback speeds and names it', () => {
+    expect(PLAYBACK_SPEEDS).toContain(1);
+    expect(formatSpeed(1)).toBe('Normal');
+    expect(formatSpeed(0.75)).toBe('0.75×');
   });
 
   it('formats semitones', () => {

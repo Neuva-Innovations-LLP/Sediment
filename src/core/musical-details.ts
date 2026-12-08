@@ -48,6 +48,15 @@ export function formatShortKey(musicalKey: string): string {
   return parsedKey.keyQuality === 'minor' ? `${parsedKey.keyRoot}m` : parsedKey.keyRoot;
 }
 
+/** Moves a stored key by semitones: ("A minor", 2) → "B minor". Unrecognised keys stay as they are. */
+export function transposeMusicalKey(musicalKey: string | null, semitones: number): string | null {
+  const parsedKey = parseMusicalKey(musicalKey);
+  if (!parsedKey || semitones === 0) return musicalKey;
+  const rootIndex = KEY_ROOTS.indexOf(parsedKey.keyRoot);
+  const shiftedRoot = KEY_ROOTS[(((rootIndex + Math.round(semitones)) % 12) + 12) % 12];
+  return formatMusicalKey(shiftedRoot, parsedKey.keyQuality);
+}
+
 /** Rounds and clamps a tempo into the accepted range. */
 export function clampTempoBpm(tempoBpm: number): number {
   return Math.min(MAX_TEMPO_BPM, Math.max(MIN_TEMPO_BPM, Math.round(tempoBpm)));
@@ -127,4 +136,16 @@ export function parseTaggedKey(taggedKey: string | null | undefined): string | n
     return formatMusicalKey(keyRoot, 'minor');
   }
   return null;
+}
+
+/**
+ * The stored key in the form audio tags use (ID3 TKEY allows only ASCII):
+ * "A minor" → "Am", "F♯ major" → "F#", "B♭ minor" → "Bbm". The reverse of
+ * parseTaggedKey. Null for a key it doesn't recognise.
+ */
+export function formatTaggedKey(musicalKey: string | null): string | null {
+  const parsedKey = parseMusicalKey(musicalKey);
+  if (!parsedKey) return null;
+  const asciiRoot = parsedKey.keyRoot.replace('♯', '#').replace('♭', 'b');
+  return parsedKey.keyQuality === 'minor' ? `${asciiRoot}m` : asciiRoot;
 }

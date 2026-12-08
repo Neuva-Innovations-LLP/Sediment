@@ -34,6 +34,11 @@ export type IconName =
   | 'timer'
   | 'speed'
   | 'close'
+  | 'wave'
+  | 'merge'
+  | 'tuner'
+  | 'chords'
+  | 'transpose'
   | 'more';
 
 interface IconProps {
@@ -104,6 +109,26 @@ function renderShape(name: IconName, color: string, stroke: object) {
           <Path d="m14 4.6 4.6 15" {...stroke} />
         </>
       );
+    case 'wave':
+      // Five bars of a level meter: listening / analysis.
+      return (
+        <>
+          <Line x1={4} y1={10} x2={4} y2={14} {...stroke} />
+          <Line x1={8} y1={6} x2={8} y2={18} {...stroke} />
+          <Line x1={12} y1={3.5} x2={12} y2={20.5} {...stroke} />
+          <Line x1={16} y1={7.5} x2={16} y2={16.5} {...stroke} />
+          <Line x1={20} y1={10.5} x2={20} y2={13.5} {...stroke} />
+        </>
+      );
+    case 'merge':
+      // Two paths joining into one: combine ideas.
+      return (
+        <>
+          <Path d="M6 4v4a6 6 0 0 0 6 6h0a6 6 0 0 1 6 6" {...stroke} />
+          <Path d="M18 4v4a6 6 0 0 1-6 6" {...stroke} />
+          <Line x1={12} y1={14} x2={12} y2={20.5} {...stroke} />
+        </>
+      );
     case 'tools':
     case 'metronome':
       return (
@@ -134,6 +159,31 @@ function renderShape(name: IconName, color: string, stroke: object) {
       return <Path d="M4 6h12M4 11h12M4 16h7M16 14.5v5l4-2.5-4-2.5Z" {...stroke} />;
     case 'lyrics':
       return <Path d="M5 5h14v10H10l-5 4V5Z M8.5 9h7M8.5 12h4" {...stroke} />;
+    case 'tuner':
+      // A dial with a needle.
+      return (
+        <>
+          <Path d="M3.5 16a8.5 8.5 0 0 1 17 0" {...stroke} />
+          <Line x1={12} y1={16} x2={15.5} y2={9.5} {...stroke} />
+          <Line x1={12} y1={7.5} x2={12} y2={9} {...stroke} />
+          <Line x1={5.5} y1={12} x2={6.8} y2={12.8} {...stroke} />
+          <Line x1={18.5} y1={12} x2={17.2} y2={12.8} {...stroke} />
+        </>
+      );
+    case 'chords':
+      // A chord box: strings, frets and three dots.
+      return (
+        <>
+          <Rect x={5} y={4} width={14} height={16} rx={1.5} {...stroke} />
+          <Path d="M9.7 4v16M14.3 4v16M5 9.3h14M5 14.6h14" {...stroke} />
+          <Circle cx={9.7} cy={11.9} r={1.6} fill={color} />
+          <Circle cx={14.3} cy={6.7} r={1.6} fill={color} />
+          <Circle cx={19} cy={17.3} r={1.6} fill={color} />
+        </>
+      );
+    case 'transpose':
+      // Up and down arrows.
+      return <Path d="M8 19V5m0 0L4.5 8.5M8 5l3.5 3.5M16 5v14m0 0-3.5-3.5M16 19l3.5-3.5" {...stroke} />;
     case 'video':
       return (
         <>

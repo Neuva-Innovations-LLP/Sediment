@@ -14,12 +14,21 @@
  *   Android needs to keep a background player alive; see claimLockScreen)
  * - exclusive audio focus ('doNotMix'), which lock-screen controls require
  * Only `allowsRecording` changes, while the capture screen records.
+ *
+ * It also decides who is playing: one owner at a time. The music player
+ * (react-native-audio-api, with its own lock-screen notification) and the
+ * expo-audio players on idea pages pause each other through claimAudioFocus.
  */
 
 import { setAudioModeAsync, type AudioMetadata, type AudioPlayer, type AudioPlaylist } from 'expo-audio';
 
-/** Anything that can own the lock-screen controls. */
+/** An expo-audio player that can own expo-audio's lock-screen controls. */
 type LockScreenOwner = AudioPlayer | AudioPlaylist;
+
+/** Anything that plays and can be told to stop for someone else. */
+export interface AudioFocusOwner {
+  pause: () => void;
+}
 
 /** Sets the app-wide audio mode. Pass true only while the microphone is recording. */
 export async function applyAudioModeAsync(isRecording: boolean = false): Promise<void> {
@@ -31,8 +40,35 @@ export async function applyAudioModeAsync(isRecording: boolean = false): Promise
   });
 }
 
-/** Whoever claimed the lock screen last. */
-let currentOwner: LockScreenOwner | null = null;
+/** Whoever claimed audio focus last. */
+let currentOwner: AudioFocusOwner | null = null;
+
+/** True for expo-audio players (they carry expo's lock-screen methods). */
+function isLockScreenOwner(owner: AudioFocusOwner): owner is LockScreenOwner {
+  return typeof (owner as Partial<LockScreenOwner>).clearLockScreenControls === 'function';
+}
+
+/**
+ * Makes `owner` the one that plays: the previous owner is paused (and, for an
+ * expo-audio player, its lock-screen controls are removed so only one set shows).
+ */
+export function claimAudioFocus(owner: AudioFocusOwner): void {
+  if (currentOwner && currentOwner !== owner) {
+    const previousOwner = currentOwner;
+    try {
+      previousOwner.pause();
+      if (isLockScreenOwner(previousOwner) && !isLockScreenOwner(owner)) previousOwner.clearLockScreenControls();
+    } catch {
+      // The previous owner was already released.
+    }
+  }
+  currentOwner = owner;
+}
+
+/** Forgets `owner` if it is the current one. */
+export function releaseAudioFocus(owner: AudioFocusOwner): void {
+  if (currentOwner === owner) currentOwner = null;
+}
 
 /**
  * Makes a player or playlist the owner of the lock-screen / notification controls.
@@ -42,14 +78,7 @@ let currentOwner: LockScreenOwner | null = null;
  * session (there it plays without the controls).
  */
 export function claimLockScreen(owner: LockScreenOwner, metadata: AudioMetadata, hasTrackButtons: boolean = false): void {
-  if (currentOwner && currentOwner !== owner) {
-    try {
-      currentOwner.pause();
-    } catch {
-      // The previous owner was already released.
-    }
-  }
-  currentOwner = owner;
+  claimAudioFocus(owner);
   try {
     owner.setActiveForLockScreen(true, metadata, {
       showNextTrack: hasTrackButtons,
@@ -75,7 +104,7 @@ export function updateLockScreen(owner: LockScreenOwner, metadata: AudioMetadata
 
 /** Removes an owner from the lock screen, if it is the current one. */
 export function releaseLockScreen(owner: LockScreenOwner): void {
-  if (currentOwner === owner) currentOwner = null;
+  releaseAudioFocus(owner);
   try {
     owner.clearLockScreenControls();
   } catch {

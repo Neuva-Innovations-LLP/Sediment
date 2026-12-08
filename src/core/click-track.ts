@@ -8,28 +8,27 @@
  * - a reference tone: a sine wave at a note's pitch, cut to a whole number of
  *   cycles so it loops without a click.
  * Pure (bytes in memory), so it's unit-tested.
+ * Tempo limits, rounding and tap tempo live in core/musical-details.ts, one
+ * set of rules for every tempo control in the app.
  */
+
+import { clampTempoBpm, KEY_ROOTS, MAX_TEMPO_BPM, MIN_TEMPO_BPM } from '@/core/musical-details';
 
 /** Sample rate of the generated click track. Plenty for a click. */
 export const CLICK_SAMPLE_RATE = 22050;
 
-/** Tempo limits the metronome accepts. */
-export const METRONOME_MIN_BPM = 30;
-export const METRONOME_MAX_BPM = 300;
+/** Tempo limits the metronome accepts (the same as everywhere else). */
+export const METRONOME_MIN_BPM = MIN_TEMPO_BPM;
+export const METRONOME_MAX_BPM = MAX_TEMPO_BPM;
 
 /** Click length and pitches: the first beat of the bar is higher, so you hear where "one" is. */
 const CLICK_DURATION_SECONDS = 0.035;
 const ACCENT_FREQUENCY_HZ = 1760;
 const BEAT_FREQUENCY_HZ = 1175;
 
-/** Keeps a tempo inside the metronome's range, rounded to a whole number. */
-export function clampBpm(bpm: number): number {
-  return Math.round(Math.min(METRONOME_MAX_BPM, Math.max(METRONOME_MIN_BPM, bpm)));
-}
-
 /** Samples per beat at a tempo (whole samples, so the loop length is exact). */
 export function getSamplesPerBeat(bpm: number, sampleRate: number = CLICK_SAMPLE_RATE): number {
-  return Math.round((60 / clampBpm(bpm)) * sampleRate);
+  return Math.round((60 / clampTempoBpm(bpm)) * sampleRate);
 }
 
 /**
@@ -84,24 +83,6 @@ function writeWavHeader(view: DataView, dataSize: number, sampleRate: number): v
   view.setUint32(40, dataSize, true);
 }
 
-/**
- * Tempo from tap times (ms): the average gap of the last few taps.
- * Returns null until there are two taps close enough together to be a beat.
- */
-export function getTapTempoBpm(tapTimesMs: readonly number[]): number | null {
-  const recentTaps = tapTimesMs.slice(-6);
-  const gaps: number[] = [];
-  for (let index = 1; index < recentTaps.length; index += 1) {
-    const gapMs = recentTaps[index] - recentTaps[index - 1];
-    // A gap longer than 2 s (below 30 BPM) means the user started again.
-    if (gapMs > 2000) gaps.length = 0;
-    else if (gapMs > 0) gaps.push(gapMs);
-  }
-  if (gaps.length === 0) return null;
-  const averageGapMs = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
-  return clampBpm(60000 / averageGapMs);
-}
-
 /** Italian tempo markings, by the lowest BPM each starts at. */
 const TEMPO_MARKINGS: { minBpm: number; name: string }[] = [
   { minBpm: 0, name: 'Largo' },
@@ -121,8 +102,8 @@ export function getTempoMarking(bpm: number): string {
   return marking;
 }
 
-/** Note names from C, for the reference tone. */
-export const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'] as const;
+/** Note names from C, for the reference tone: the same spelling as key names. */
+export const NOTE_NAMES = KEY_ROOTS;
 
 /** Frequency of a note in octave 4 (index into NOTE_NAMES), tuned to A4 = `concertPitchHz`. */
 export function getNoteFrequencyHz(noteIndex: number, concertPitchHz: number = 440): number {
@@ -148,4 +129,35 @@ export function buildToneWav(frequencyHz: number, sampleRate: number = 44100): U
     view.setInt16(headerSize + sampleIndex * 2, Math.round(value * 32767), true);
   }
   return bytes;
+}
+
+/** One note length at a tempo, in milliseconds: straight, dotted and triplet. */
+export interface NoteDuration {
+  /** "1/4", "1/8"… */
+  name: string;
+  straightMs: number;
+  dottedMs: number;
+  tripletMs: number;
+}
+
+/** Note lengths from a whole note to a 1/32, for setting delay and reverb times. */
+const NOTE_FRACTIONS: { name: string; beats: number }[] = [
+  { name: '1/1', beats: 4 },
+  { name: '1/2', beats: 2 },
+  { name: '1/4', beats: 1 },
+  { name: '1/8', beats: 0.5 },
+  { name: '1/16', beats: 0.25 },
+  { name: '1/32', beats: 0.125 },
+];
+
+/** Every note length at `bpm` (a quarter note is one beat), rounded to 0.1 ms. */
+export function getNoteDurations(bpm: number): NoteDuration[] {
+  const beatMs = 60000 / clampTempoBpm(bpm);
+  const round = (milliseconds: number) => Math.round(milliseconds * 10) / 10;
+  return NOTE_FRACTIONS.map(({ name, beats }) => ({
+    name,
+    straightMs: round(beatMs * beats),
+    dottedMs: round(beatMs * beats * 1.5),
+    tripletMs: round((beatMs * beats * 2) / 3),
+  }));
 }

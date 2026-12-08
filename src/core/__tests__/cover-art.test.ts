@@ -4,7 +4,7 @@
  * Generated covers are stable, follow key and tempo, and vary between ideas.
  */
 
-import { getCircleOfFifthsIndex, getCoverDesign, getLayerCount, hashString, hslToHex } from '@/core/cover-art';
+import { getCircleOfFifthsIndex, getCoverDesign, getLayerCount, getRingsCoverDesign, hashString, hslToHex } from '@/core/cover-art';
 
 describe('hslToHex', () => {
   it('converts primaries and greys', () => {
@@ -64,6 +64,35 @@ describe('getCoverDesign', () => {
   it('varies between ideas', () => {
     const covers = new Set(['a', 'b', 'c', 'd', 'e', 'f'].map((seed) => JSON.stringify(getCoverDesign({ seed }))));
     expect(covers.size).toBe(6);
+  });
+});
+
+describe('getRingsCoverDesign', () => {
+  it('is stable for the same input', () => {
+    const input = { seed: 'idea-1', musicalKey: 'E minor', tempoBpm: 96 };
+    expect(getRingsCoverDesign(input)).toEqual(getRingsCoverDesign(input));
+  });
+
+  it('has more rings for faster songs, largest first, covering the canvas', () => {
+    const slow = getRingsCoverDesign({ seed: 'x', tempoBpm: 70 });
+    const fast = getRingsCoverDesign({ seed: 'x', tempoBpm: 160 });
+    expect(fast.rings.length).toBeGreaterThan(slow.rings.length);
+    for (const design of [slow, fast]) {
+      const radii = design.rings.map((ring) => ring.radius);
+      expect([...radii].sort((a, b) => b - a)).toEqual(radii);
+      expect(radii[radii.length - 1]).toBeGreaterThan(0);
+      // The outer ring reaches every corner.
+      const corners = [[0, 0], [100, 0], [0, 100], [100, 100]];
+      for (const [x, y] of corners) expect(Math.hypot(x - design.centerX, y - design.centerY)).toBeLessThanOrEqual(radii[0] + 1e-9);
+      expect(radii).toContain(design.accentRadius);
+    }
+  });
+
+  it('colours by key and is lighter at the centre', () => {
+    const brightness = (hex: string) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
+    const design = getRingsCoverDesign({ seed: 's', musicalKey: 'G major', tempoBpm: 120 });
+    expect(brightness(design.rings[design.rings.length - 1].color)).toBeGreaterThan(brightness(design.rings[0].color));
+    expect(getRingsCoverDesign({ seed: 's', musicalKey: 'C major' }).rings[2].color).not.toBe(getRingsCoverDesign({ seed: 's', musicalKey: 'F♯ major' }).rings[2].color);
   });
 });
 
