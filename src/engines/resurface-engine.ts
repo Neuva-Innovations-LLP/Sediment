@@ -188,7 +188,8 @@ export function getIntervalForSinkLevel(sinkLevel: number): number {
  * Works out what a decision does to a fragment.
  * - rescue   → moves to the Workbench (refused if the Workbench is full)
  * - let_sink → back down for longer: the next ladder step
- * - combine  → treated like a rescue for now (linking UI comes later)
+ * - combine  → the idea joins another one (engines/combine.ts copies its files and
+ *              words across); the original is released, restorable like any release
  * - release  → soft-deleted; restorable until the retention period ends
  *
  * @param workbenchCount how many fragments are on the Workbench right now
@@ -200,9 +201,7 @@ export function applyDecision(
   workbenchCount: number
 ): DecisionOutcome {
   switch (decision) {
-    case 'rescue':
-    case 'combine': {
-      // TODO(iteration-6): 'combine' should open a picker to link with another fragment.
+    case 'rescue': {
       if (fragment.state !== 'workbench' && workbenchCount >= WORKBENCH_CAPACITY) {
         return { isAllowed: false, reason: 'workbench_full' };
       }
@@ -220,6 +219,7 @@ export function applyDecision(
         },
       };
     }
+    case 'combine':
     case 'release': {
       return { isAllowed: true, patch: { state: 'released', releasedAt: nowMs } };
     }

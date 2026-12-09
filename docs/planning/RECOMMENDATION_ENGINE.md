@@ -1,4 +1,4 @@
-# Undertow — On-Device Personal Recommendation Engine ("Taste Engine")
+# Sediment — On-Device Personal Recommendation Engine ("Taste Engine")
 
 > Companion to [PRODUCT_PLAN.md](PRODUCT_PLAN.md). Replaces the fixed weights in §8.3 with a model that learns each user's taste.
 > Hard constraint: **everything runs and stays on the phone.** No server, no shared model, no data leaves the device.
@@ -10,7 +10,7 @@
 
 Learn **from each person's own behaviour** which forgotten fragments are worth resurfacing, *when* to bring them back, and which pairings spark ideas. It should improve with every Rescue, Release, replay and skip.
 
-There's one catch specific to this product: **we must not optimise away the surprise.** A plain recommender would show only "safe" ideas similar to past rescues. Undertow's value is serendipity, so the engine balances *what you'll probably like* with *what you'd never pick yourself*.
+There's one catch specific to this product: **we must not optimise away the surprise.** A plain recommender would show only "safe" ideas similar to past rescues. Sediment's value is serendipity, so the engine balances *what you'll probably like* with *what you'd never pick yourself*.
 
 > This is a small statistical ranking model, **not generative AI**. It never writes, rewrites or listens to lyrics "for" anyone. It only decides *which of your own ideas to show next*. That keeps the "no AI rewriting your lyrics" promise.
 

@@ -7,6 +7,7 @@
  * Shows one card at a time: where the idea came up from, when it was caught,
  * the recording and/or text, and the four decisions:
  *   Rescue · Let it sink · Combine · Release
+ * Combine opens a list of ideas to join this one into (engines/combine.ts).
  * Leaving without deciding is fine: the card comes back in a week.
  */
 
@@ -14,12 +15,14 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, StyleSheet, Text, View } from 'react-native';
 
 import { formatCaptureMoment, formatRelativeAge, formatTimeUntil } from '@/core/labels';
 import { formatMusicalDetails } from '@/core/musical-details';
 import type { Fragment, ResurfaceDecision, ResurfaceMode } from '@/core/types';
+import { getSourceName } from '@/engines/combine';
 import { getSinkLayer } from '@/engines/sink-engine';
+import { combineIdeasAsync, getCombineTargetsAsync } from '@/services/combine-service';
 import {
   decideOnCardAsync,
   startResurfaceSessionAsync,
@@ -29,6 +32,8 @@ import {
 import { useNowMs } from '@/hooks/use-now';
 import { AppButton } from '@/ui/components/app-button';
 import { AudioPlayerBar } from '@/ui/components/audio-player-bar';
+import { CombineSheet } from '@/ui/components/combine-sheet';
+import { LockableScrollView } from '@/ui/components/lockable-scroll-view';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, RADIUS, SINK_LAYER_NAMES, SPACING } from '@/ui/theme';
 
 /**
@@ -41,7 +46,7 @@ function describeDecision(decision: ResurfaceDecision, updatedFragment: Fragment
     case 'rescue':
       return 'Moved to the Workbench';
     case 'combine':
-      return 'On the Workbench, marked to combine';
+      return 'Combined';
     case 'let_sink':
       return `Sinking again. Back ${formatTimeUntil(updatedFragment.nextSurfaceAt, nowMs)}`;
     case 'release':
@@ -59,6 +64,7 @@ export default function ResurfaceScreen() {
   const [lastConfirmation, setLastConfirmation] = useState<string | null>(null);
   const [isDeciding, setIsDeciding] = useState(false);
   const [hasSessionFailed, setHasSessionFailed] = useState(false);
+  const [combineTargets, setCombineTargets] = useState<Fragment[] | null>(null);
   const nowMs = useNowMs();
   // Guard so a session starts exactly once, even if effects run twice in development.
   const hasStartedRef = useRef(false);
@@ -137,8 +143,37 @@ export default function ResurfaceScreen() {
     }
   };
 
+  /** Combine: pick a target first; the decision is saved only once one is chosen. */
+  const openCombineAsync = async () => {
+    const targets = await getCombineTargetsAsync(database, fragment);
+    if (targets.length === 0) {
+      Alert.alert('Nothing to combine with yet', 'Rescue an idea to the Workbench, or give an idea a title, then combine old ideas into it.');
+      return;
+    }
+    setCombineTargets(targets);
+  };
+
+  const combineIntoAsync = async (target: Fragment) => {
+    if (isDeciding) return;
+    setIsDeciding(true);
+    try {
+      const combineResult = await combineIdeasAsync(database, fragment, target, currentCard.impressionId);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setCombineTargets(null);
+      setLastConfirmation(
+        `Combined into “${target.title ?? 'Untitled'}”` + (combineResult.missingFileCount > 0 ? ` (${combineResult.missingFileCount} missing file skipped)` : '')
+      );
+      setCardIndex((previousIndex) => previousIndex + 1);
+    } catch (caughtError) {
+      console.warn('[resurface] combine failed:', caughtError);
+      Alert.alert('Didn’t combine', 'Both ideas are unchanged. Try again.');
+    } finally {
+      setIsDeciding(false);
+    }
+  };
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <LockableScrollView style={styles.screen} contentContainerStyle={styles.content}>
       {/* key = card index, so the banner animates in again after every decision. */}
       {lastConfirmation && <DecisionBanner key={`banner-${cardIndex}`} text={lastConfirmation} />}
       {cards.length > 1 && (
@@ -165,6 +200,7 @@ export default function ResurfaceScreen() {
               audioPath={fragment.audioPath}
               knownDurationMs={fragment.durationMs}
               onFirstPlay={() => void touchFragmentAsync(database, fragment.id)}
+              lockScreenTitle={fragment.title ?? 'Idea'}
             />
           )}
           {fragment.body && <Text style={styles.body}>{fragment.body}</Text>}
@@ -174,11 +210,18 @@ export default function ResurfaceScreen() {
       <View style={styles.decisionGrid}>
         <AppButton label="Rescue" tintColor={COLORS.rescue} onPress={() => decideAsync('rescue')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Moves it to the Workbench" />
         <AppButton label="Let it sink" onPress={() => decideAsync('let_sink')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="It comes back later, after a longer wait" />
-        <AppButton label="Combine" onPress={() => decideAsync('combine')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Moves it to the Workbench to join with another idea" />
+        <AppButton label="Combine" onPress={() => void openCombineAsync()} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Joins it into another idea" />
         <AppButton label="Release" tintColor={COLORS.release} onPress={() => decideAsync('release')} style={styles.decisionButton} isDisabled={isDeciding} accessibilityHint="Deletes it after 30 days" />
       </View>
       <Text style={styles.footnote}>Skip it and it comes back in a week.</Text>
-    </ScrollView>
+      <CombineSheet
+        targets={combineTargets}
+        sourceName={getSourceName(fragment)}
+        isBusy={isDeciding}
+        onPick={(target) => void combineIntoAsync(target)}
+        onClose={() => setCombineTargets(null)}
+      />
+    </LockableScrollView>
   );
 }
 

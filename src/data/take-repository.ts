@@ -15,9 +15,9 @@ import { rowToTake, takeToRow, type TakeRow } from './row-mappers';
 export async function insertTakeAsync(database: SQLiteDatabase, take: Take, ignoreExisting: boolean = false): Promise<void> {
   const row = takeToRow(take);
   await database.runAsync(
-    `INSERT ${ignoreExisting ? 'OR IGNORE' : ''} INTO takes (id, fragment_id, audio_path, duration_ms, created_at, label)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [row.id, row.fragment_id, row.audio_path, row.duration_ms, row.created_at, row.label]
+    `INSERT ${ignoreExisting ? 'OR IGNORE' : ''} INTO takes (id, fragment_id, audio_path, duration_ms, created_at, label, kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.fragment_id, row.audio_path, row.duration_ms, row.created_at, row.label, row.kind ?? 'take']
   );
 }
 

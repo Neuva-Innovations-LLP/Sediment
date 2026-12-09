@@ -58,7 +58,27 @@ export interface Fragment {
   musicalKey: string | null;
   /** Tempo in beats per minute, if the user set one. */
   tempoBpm: number | null;
+  /** Song details the user typed (schema v5). Shown in place of the recording file's own tags. */
+  artist: string | null;
+  album: string | null;
+  /** As typed: "2024" or a full date. */
+  releaseYear: string | null;
+  genre: string | null;
+  composer: string | null;
+  /** Schema v6: album artist and a free comment, edited with the song details. */
+  albumArtist: string | null;
+  comment: string | null;
+  /** Schema v7: the lyrics with the time each line starts, as LRC text (engines/lyric-sync.ts); null when not synced. */
+  syncedLyrics: string | null;
 }
+
+/**
+ * What an attached file is:
+ * - 'take'  : another full recording of the idea (plays in Listen)
+ * - 'stem'  : one part of a multitrack song (vocals, drums…), played together in the stem mixer
+ * - 'video' : a video (a performance, a lesson, a rehearsal)
+ */
+export type TakeKind = 'take' | 'stem' | 'video';
 
 /**
  * An extra recording attached to an idea: another take, a verse sung over the
@@ -74,8 +94,31 @@ export interface Take {
   audioPath: string;
   durationMs: number | null;
   createdAt: number;
-  /** Optional short label, e.g. "Chorus, slower". */
+  /** Optional short label, e.g. "Chorus, slower" or "Vocals". */
   label: string | null;
+  /** Added in schema v4; older rows are takes. */
+  kind: TakeKind;
+}
+
+/** A user-made playlist of recordings and videos. */
+export interface Playlist {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+/**
+ * One entry in a playlist. Points at an idea's main recording (takeId null)
+ * or at one of its takes or videos.
+ */
+export interface PlaylistItem {
+  id: string;
+  playlistId: string;
+  fragmentId: string;
+  takeId: string | null;
+  /** 0-based order within the playlist. */
+  position: number;
+  addedAt: number;
 }
 
 /**

@@ -79,6 +79,85 @@ export function isOriginalAudioFileName(fileName: string): boolean {
   return /^original\.[a-z0-9]{1,5}$/.test(fileName);
 }
 
+/** Longest name part kept by toSafeFileBaseName (cloud providers and SD cards cap whole paths). */
+const SAFE_FILE_BASE_NAME_MAX_LENGTH = 80;
+
+/**
+ * Text made safe to use as a file name on any folder (Windows, Android
+ * document providers, cloud drives): drops \ / : * ? " < > | and control
+ * characters, squeezes spaces, trims dots and spaces from the ends, and
+ * shortens it. Null when nothing usable is left.
+ * "Harbour Lights: v2?" → "Harbour Lights v2".
+ */
+export function toSafeFileBaseName(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const safeName = text
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, SAFE_FILE_BASE_NAME_MAX_LENGTH)
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  return safeName || null;
+}
+
+/** Common video MIME types → extension. */
+const VIDEO_MIME_EXTENSIONS: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+  'video/3gpp': '3gp',
+  'video/x-matroska': 'mkv',
+};
+
+/** Safe extension for a video file: the name's extension if valid, else the MIME type's, else "mp4". */
+export function getVideoFileExtension(fileName: string, mimeType?: string | null): string {
+  const nameMatch = /\.([A-Za-z0-9]{1,5})$/.exec(fileName.trim());
+  if (nameMatch) return nameMatch[1].toLowerCase();
+  return (mimeType && VIDEO_MIME_EXTENSIONS[mimeType.toLowerCase()]) ?? 'mp4';
+}
+
+/**
+ * True for a "name" that is really an Android document id, such as
+ * "msf:1000454829", "video:42", "primary:Movies" or "1000454829" (six or more digits). Some
+ * pickers hand these back instead of the file's name; they mean nothing to
+ * a person, so they are never shown as a label.
+ */
+export function isDocumentIdName(name: string): boolean {
+  const trimmed = name.trim();
+  return /^\d{6,}$/.test(trimmed) || /^(msf|document|video|audio|image|raw|primary|media|content):\S*$/i.test(trimmed);
+}
+
+/**
+ * The best name for a picked file: the provider's display name, unless it is
+ * missing or a document id, then the name from the URI (decoded) if that is
+ * a real name, else "Audio file". Path parts are dropped.
+ * ("msf:123", "Demo.mp3") → "Demo.mp3"; ("Demo.mp3", "msf:123") → "Demo.mp3".
+ */
+export function choosePickedFileName(displayName: string | null | undefined, uriName: string | null | undefined): string {
+  for (const candidate of [displayName, uriName]) {
+    if (!candidate) continue;
+    let decoded = candidate;
+    try {
+      decoded = decodeURIComponent(candidate);
+    } catch {
+      // Not URI-encoded; use as is.
+    }
+    const lastPart = decoded.split(/[/\\]/).pop()?.trim() ?? '';
+    if (lastPart && !isDocumentIdName(lastPart)) return lastPart;
+    // "primary:Demo.mp3" (a volume, then the name) → "Demo.mp3"; "msf:123" has no name in it.
+    const afterColon = lastPart.slice(lastPart.lastIndexOf(':') + 1).trim();
+    if (afterColon.includes('.') && !isDocumentIdName(afterColon)) return afterColon;
+  }
+  return 'Audio file';
+}
+
+/** File name without its extension, trimmed to a label length: "Vocals FINAL.wav" → "Vocals FINAL". Null for a document id ("msf:123"). */
+export function getLabelFromFileName(fileName: string, maxLength: number = 60): string | null {
+  if (isDocumentIdName(fileName)) return null;
+  const label = fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, maxLength);
+  return label || null;
+}
+
 /** Prefix of a take's file name: "take-<takeId>.<ext>". */
 export const TAKE_AUDIO_FILE_PREFIX = 'take-';
 

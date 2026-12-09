@@ -5,7 +5,19 @@
  * (camelCase, booleans). Pure functions so they can be unit-tested without SQLite.
  */
 
-import type { Fragment, FragmentKind, FragmentState, Impression, ResurfaceDecision, ResurfaceMode, Take } from '@/core/types';
+import type {
+  Fragment,
+  FragmentKind,
+  FragmentState,
+  Impression,
+  Playlist,
+  PlaylistItem,
+  ResurfaceDecision,
+  ResurfaceMode,
+  Take,
+  TakeKind,
+} from '@/core/types';
+import { isDocumentIdName } from '@/core/audio-files';
 
 /** Raw row of the `fragments` table, exactly as SQLite returns it. */
 export interface FragmentRow {
@@ -29,6 +41,17 @@ export interface FragmentRow {
   musical_key?: string | null;
   /** Added in schema v2. Optional so backups made before v2 still read. */
   tempo_bpm?: number | null;
+  /** Added in schema v5 (song details). Optional so older backups still read. */
+  artist?: string | null;
+  album?: string | null;
+  release_year?: string | null;
+  genre?: string | null;
+  composer?: string | null;
+  /** Added in schema v6. Optional so older backups still read. */
+  album_artist?: string | null;
+  comment?: string | null;
+  /** Added in schema v7. Optional so older backups still read. */
+  synced_lyrics?: string | null;
 }
 
 /** Raw row of the `takes` table (schema v3). */
@@ -39,6 +62,25 @@ export interface TakeRow {
   duration_ms: number | null;
   created_at: number;
   label: string | null;
+  /** Added in schema v4. Optional so v2 backups (takes only) still read. */
+  kind?: string;
+}
+
+/** Raw row of the `playlists` table (schema v4). */
+export interface PlaylistRow {
+  id: string;
+  name: string;
+  created_at: number;
+}
+
+/** Raw row of the `playlist_items` table (schema v4). */
+export interface PlaylistItemRow {
+  id: string;
+  playlist_id: string;
+  fragment_id: string;
+  take_id: string | null;
+  position: number;
+  added_at: number;
 }
 
 /** Raw row of the `impressions` table. */
@@ -73,6 +115,14 @@ export function rowToFragment(row: FragmentRow): Fragment {
     isImported: row.is_imported === 1,
     musicalKey: row.musical_key ?? null,
     tempoBpm: row.tempo_bpm ?? null,
+    artist: row.artist ?? null,
+    album: row.album ?? null,
+    releaseYear: row.release_year ?? null,
+    genre: row.genre ?? null,
+    composer: row.composer ?? null,
+    albumArtist: row.album_artist ?? null,
+    comment: row.comment ?? null,
+    syncedLyrics: row.synced_lyrics ?? null,
   };
 }
 
@@ -96,6 +146,14 @@ export function fragmentToRow(fragment: Fragment): FragmentRow {
     is_imported: fragment.isImported ? 1 : 0,
     musical_key: fragment.musicalKey,
     tempo_bpm: fragment.tempoBpm,
+    artist: fragment.artist,
+    album: fragment.album,
+    release_year: fragment.releaseYear,
+    genre: fragment.genre,
+    composer: fragment.composer,
+    album_artist: fragment.albumArtist,
+    comment: fragment.comment,
+    synced_lyrics: fragment.syncedLyrics,
   };
 }
 
@@ -107,7 +165,9 @@ export function rowToTake(row: TakeRow): Take {
     audioPath: row.audio_path,
     durationMs: row.duration_ms,
     createdAt: row.created_at,
-    label: row.label,
+    // Videos picked before 0.1.1 could be labelled with a document id ("msf:1000454829"); show the default name instead.
+    label: row.label !== null && isDocumentIdName(row.label) ? null : row.label,
+    kind: (row.kind ?? 'take') as TakeKind,
   };
 }
 
@@ -120,6 +180,41 @@ export function takeToRow(take: Take): TakeRow {
     duration_ms: take.durationMs,
     created_at: take.createdAt,
     label: take.label,
+    kind: take.kind,
+  };
+}
+
+/** Row → Playlist. */
+export function rowToPlaylist(row: PlaylistRow): Playlist {
+  return { id: row.id, name: row.name, createdAt: row.created_at };
+}
+
+/** Playlist → Row. */
+export function playlistToRow(playlist: Playlist): PlaylistRow {
+  return { id: playlist.id, name: playlist.name, created_at: playlist.createdAt };
+}
+
+/** Row → PlaylistItem. */
+export function rowToPlaylistItem(row: PlaylistItemRow): PlaylistItem {
+  return {
+    id: row.id,
+    playlistId: row.playlist_id,
+    fragmentId: row.fragment_id,
+    takeId: row.take_id,
+    position: row.position,
+    addedAt: row.added_at,
+  };
+}
+
+/** PlaylistItem → Row. */
+export function playlistItemToRow(item: PlaylistItem): PlaylistItemRow {
+  return {
+    id: item.id,
+    playlist_id: item.playlistId,
+    fragment_id: item.fragmentId,
+    take_id: item.takeId,
+    position: item.position,
+    added_at: item.addedAt,
   };
 }
 
@@ -170,6 +265,14 @@ export const FRAGMENT_COLUMN_NAMES: Record<keyof Fragment, keyof FragmentRow> = 
   isImported: 'is_imported',
   musicalKey: 'musical_key',
   tempoBpm: 'tempo_bpm',
+  artist: 'artist',
+  album: 'album',
+  releaseYear: 'release_year',
+  genre: 'genre',
+  composer: 'composer',
+  albumArtist: 'album_artist',
+  comment: 'comment',
+  syncedLyrics: 'synced_lyrics',
 };
 
 /**

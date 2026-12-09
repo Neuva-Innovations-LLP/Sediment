@@ -93,14 +93,43 @@ export async function copyAudioIntoFragmentAsync(
  * Writes raw audio bytes (from a backup ZIP) into a fragment's folder under
  * `audioFileName` ("original.<ext>" or "take-<id>.<ext>"). Returns the relative path.
  */
-export function writeAudioBytes(audioBytes: Uint8Array, fragmentId: string, audioFileName: string): string {
+export async function writeAudioBytesAsync(audioBytes: Uint8Array, fragmentId: string, audioFileName: string): Promise<string> {
   const fragmentDirectory = getFragmentDirectory(fragmentId);
   fragmentDirectory.create({ intermediates: true, idempotent: true });
 
   const destinationFile = new File(fragmentDirectory, audioFileName);
   destinationFile.create({ overwrite: true });
-  destinationFile.write(audioBytes);
+  // write() is asynchronous: wait for it, so the file is complete before it is used.
+  await destinationFile.write(audioBytes);
+  assertNonEmpty(destinationFile);
   return getRelativeAudioPath(fragmentId, audioFileName);
+}
+
+/**
+ * Replaces a stored file's bytes (after its tags were rewritten). The new
+ * bytes go to a temporary file beside it first and only then take its place,
+ * so a failure part-way leaves the original as it was.
+ */
+export async function replaceAudioFileBytesAsync(relativeAudioPath: string, audioBytes: Uint8Array): Promise<void> {
+  const originalFile = getStoredAudioFile(relativeAudioPath);
+  if (!originalFile.exists) throw new AudioFileError(`Audio file is missing: ${relativeAudioPath}`);
+  const temporaryFile = new File(`${originalFile.uri}.saving`);
+  temporaryFile.create({ overwrite: true });
+  try {
+    await temporaryFile.write(audioBytes);
+    if (temporaryFile.size !== audioBytes.length) throw new AudioFileError('The new file was not written completely.');
+    await temporaryFile.move(originalFile, { overwrite: true });
+  } catch (caughtError) {
+    if (temporaryFile.exists) temporaryFile.delete();
+    throw caughtError;
+  }
+}
+
+/** Size and last-changed time of a stored file, or null if it is missing. */
+export function getStoredFileStamp(relativeAudioPath: string): { sizeBytes: number; modifiedAtMs: number | null } | null {
+  const audioFile = getStoredAudioFile(relativeAudioPath);
+  if (!audioFile.exists) return null;
+  return { sizeBytes: audioFile.size, modifiedAtMs: audioFile.modificationTime ?? null };
 }
 
 /** Reads a fragment's audio bytes (for backup export), or null if the file is missing. */

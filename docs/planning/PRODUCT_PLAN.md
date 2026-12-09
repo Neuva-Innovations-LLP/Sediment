@@ -1,6 +1,6 @@
-# Undertow — Product Plan
+# Sediment — Product Plan
 
-> Working name. Other options: **Sediment**, **Driftwood**, **Deepnote**, **Tidepool**. Check trademarks and store names before you commit to one.
+> Product name: **Sediment** (chosen from the working names Undertow, Driftwood, Deepnote and Tidepool). This is the original plan; what has actually been built, and where it differs, is in [../DEVLOG.md](../DEVLOG.md).
 > Source idea: r/AppIdeas post, "offline-only idea vault for musicians". This plan builds on it.
 > Date: 2026-12-04
 
@@ -10,7 +10,7 @@
 
 **A private, offline place where your half-finished song ideas sink out of sight and come back months later, when you're ready to hear them fresh.**
 
-Generic voice recorders treat ideas as files to organize. Undertow treats them as things that are still growing. It removes the "junk drawer" guilt and gives you back a surprise you made yourself.
+Generic voice recorders treat ideas as files to organize. Sediment treats them as things that are still growing. It removes the "junk drawer" guilt and gives you back a surprise you made yourself.
 
 ---
 
@@ -297,7 +297,7 @@ Pure TypeScript with an injected clock and RNG, so it's fully unit-testable and 
 ### 8.4 Backup format
 
 ```
-undertow-backup-2026-12-04T0930.zip
+sediment-backup-2026-12-04-0930.zip
 ├── manifest.json          # schema version, app version, counts, checksums
 ├── db.json                # all rows (readable, not a SQLite dump)
 └── fragments/
@@ -337,8 +337,8 @@ Restore checks the manifest version and runs migrations. Merge mode deduplicates
 | Tier | Price | What you get |
 |---|---|---|
 | **Free, forever** | $0 | Unlimited capture, the Sink, Tide, Dive, basic taste learning, playback, **manual backup + export** |
-| **Undertow Pro, yearly** (default, highlighted) | **$12.99/yr**; India **₹699/yr** (store regional pricing) | Collision, hum → notes, keyboard, overdub, writing mode + rhyme packs, auto-backup, app lock, widgets, full Taste Engine (Taste screen, best-time Tide, adaptive intervals) |
-| **Undertow Pro, monthly** | $1.99/mo; India ₹99/mo | Same as yearly. Exists mainly to make the yearly plan look like good value. |
+| **Sediment Pro, yearly** (default, highlighted) | **$12.99/yr**; India **₹699/yr** (store regional pricing) | Collision, hum → notes, keyboard, overdub, writing mode + rhyme packs, auto-backup, app lock, widgets, full Taste Engine (Taste screen, best-time Tide, adaptive intervals) |
+| **Sediment Pro, monthly** | $1.99/mo; India ₹99/mo | Same as yearly. Exists mainly to make the yearly plan look like good value. |
 | **Founding Supporter** (launch only, first 500 people) | **$9.99/yr locked forever** | Pro + name in credits. Brings in early recurring revenue and loyal beta users. |
 
 - **7-day free trial** on the yearly plan, offered **after the first Tide resurfacing** (day 3), at the moment the product has just proved itself.
@@ -381,7 +381,7 @@ Store fees: Google takes **15% on all subscriptions**; Apple takes 15% under the
 - Verify entitlement **on device** (StoreKit 2 signed transactions; Play purchase state) and cache it, with a 30-day offline grace period.
 - ⚠️ Open item: confirm the Play Billing library doesn't add the `INTERNET` permission. If it does, choose between:
   - (a) keep `INTERNET` **only for billing**, disclosed openly ("network used only by the Play Store for purchases"), or
-  - (b) sell **yearly "editions"** (e.g. *Undertow 2027*) as paid upgrades. That's recurring in spirit, with no subscription API.
+  - (b) sell **yearly "editions"** (e.g. *Sediment 2027*) as paid upgrades. That's recurring in spirit, with no subscription API.
 
 ### 9.7 Keeping maintenance time low (to protect the margin)
 - No backend means no on-call and no outages.

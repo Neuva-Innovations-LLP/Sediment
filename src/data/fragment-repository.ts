@@ -34,6 +34,14 @@ export function buildNewFragment(input: NewFragmentInput, nowMs: number, fragmen
     isImported: input.isImported ?? false,
     musicalKey: null,
     tempoBpm: null,
+    artist: null,
+    album: null,
+    releaseYear: null,
+    genre: null,
+    composer: null,
+    albumArtist: null,
+    comment: null,
+    syncedLyrics: null,
   };
 }
 
@@ -48,8 +56,9 @@ export async function insertFragmentAsync(
     `INSERT ${ignoreExisting ? 'OR IGNORE' : ''} INTO fragments (
       id, kind, title, body, audio_path, duration_ms, state, created_at, last_touched_at,
       last_surfaced_at, next_surface_at, surface_count, sink_level, released_at, is_imported,
-      musical_key, tempo_bpm
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      musical_key, tempo_bpm, artist, album, release_year, genre, composer, album_artist, comment,
+      synced_lyrics
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.kind,
@@ -68,6 +77,14 @@ export async function insertFragmentAsync(
       row.is_imported,
       row.musical_key ?? null,
       row.tempo_bpm ?? null,
+      row.artist ?? null,
+      row.album ?? null,
+      row.release_year ?? null,
+      row.genre ?? null,
+      row.composer ?? null,
+      row.album_artist ?? null,
+      row.comment ?? null,
+      row.synced_lyrics ?? null,
     ]
   );
 }

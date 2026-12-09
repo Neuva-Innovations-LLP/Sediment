@@ -1,6 +1,6 @@
 # Sediment Terms of Use
 
-Effective 2026-12-04
+Effective 2026-12-08
 
 ## Agreement
 
@@ -14,13 +14,15 @@ You’re responsible for what you record and import, including having the right 
 
 ## Using the app
 
-We give you a personal, non-exclusive, non-transferable licence to use Sediment on devices you own or control, under these terms and the rules of the store you got it from.
+Sediment’s source code is open source under the Apache License 2.0. You may use, copy, change and share the code under that licence. The libraries it uses have their own licences, listed in the app under About.
 
-Don’t copy, resell or redistribute the app, or reverse-engineer it except where the law allows. Open-source parts of Sediment are covered by their own licences, listed in the app under About.
+The name “Sediment” and its icon identify the official app published by us. The open-source licence doesn’t cover them: if you publish your own build, give it a different name and icon.
+
+These terms cover your use of the official app from the store. The Apache License, not these terms, governs what you do with the source code.
 
 ## Backups are your responsibility
 
-Sediment stores everything on your phone only. If the phone is lost, reset or broken, or the app is uninstalled, your ideas are gone unless you made a backup. Back up regularly.
+Sediment stores everything on your phone unless you pick a library folder or make a backup. If the phone is lost, reset or broken, or the app is uninstalled, your ideas are gone unless they are in a library folder or backup. Use one, and check now and then that it is up to date.
 
 ## No warranty
 

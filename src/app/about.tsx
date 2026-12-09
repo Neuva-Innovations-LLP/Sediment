@@ -1,8 +1,9 @@
 /**
  * app/about.tsx
  *
- * About Sediment: version, who makes it, and the legal documents
- * (Privacy Policy, Terms of Use, open-source licences).
+ * About Sediment: version, who makes it, a way to support the team (Buy Me
+ * a Coffee), and the legal documents
+ * (Privacy Policy, Terms of Use, open-source licences) and where the source code is.
  */
 
 import Constants from 'expo-constants';
@@ -11,6 +12,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { LEGAL_CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE, LEGAL_ENTITY_LOCATION, LEGAL_ENTITY_NAME } from '@/legal/legal-documents';
 import { LinkRow } from '@/ui/components/link-row';
+import { SupportCard } from '@/ui/components/support-card';
 import { COLORS, FONT_FAMILY, FONT_SIZE, HAIRLINE_WIDTH, SPACING } from '@/ui/theme';
 
 export default function AboutScreen() {
@@ -28,11 +30,17 @@ export default function AboutScreen() {
         your phone unless you share or back it up.
       </Text>
 
+      <SupportCard />
+
       <View style={styles.list}>
         <LinkRow label="Privacy Policy" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'privacy' } })} />
         <LinkRow label="Terms of Use" onPress={() => router.push({ pathname: '/legal/[documentId]', params: { documentId: 'terms' } })} />
         <LinkRow label="Open-source licences" onPress={() => router.push('/licenses')} />
       </View>
+
+      <Text style={styles.body} selectable>
+        Sediment is open source under the Apache License 2.0. Source code: github.com/Neuva-Innovations-LLP/Sediment
+      </Text>
 
       {LEGAL_CONTACT_EMAIL && (
         <Text style={styles.body} selectable>

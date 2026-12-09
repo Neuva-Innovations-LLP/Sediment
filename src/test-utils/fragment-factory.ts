@@ -32,6 +32,14 @@ export function makeFragment(overrides: Partial<Fragment> = {}): Fragment {
     isImported: false,
     musicalKey: null,
     tempoBpm: null,
+    artist: null,
+    album: null,
+    releaseYear: null,
+    genre: null,
+    composer: null,
+    albumArtist: null,
+    comment: null,
+    syncedLyrics: null,
     ...overrides,
   };
 }

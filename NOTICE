@@ -1,0 +1,11 @@
+Sediment
+Copyright 2026 Neuva Innovations LLP, Thrissur, Kerala, India
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+"Sediment" and the Sediment icon identify the official app published by
+Neuva Innovations LLP. The Apache License does not grant permission to use
+them (section 6). If you publish your own build, use a different name and icon.
+
+Third-party open-source components and their licences are listed in
+src/legal/open-source-licenses.ts and in the app under About.
