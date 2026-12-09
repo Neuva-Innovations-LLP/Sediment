@@ -4,6 +4,7 @@
  * The music player's sound path, built with react-native-audio-api:
  *
  *   current track (Audio tag) → 5 equaliser filters → volume (fades) → speaker
+ *   its stems, when Now Playing plays them (0.1.2) ↗
  *
  * One AudioContext for the whole app, made the first time music plays. The
  * equaliser from Settings is applied here live: changing a slider changes the
@@ -99,6 +100,37 @@ export function routeTrackThroughEqualizer(handle: AudioTagHandle): void {
   } catch (caughtError) {
     // Plays straight to the speaker instead (the library's default), without the equaliser.
     console.warn('[music-output] equaliser routing failed:', caughtError);
+  }
+}
+
+/** Stems playing beside the current track, by stem id. */
+const extraSources = new Map<string, MediaElementAudioSourceNode>();
+
+/**
+ * Sends a stem's freshly loaded Audio tag through the same equaliser and
+ * volume as the track, so fades and the EQ apply to the stems too. Call from
+ * the stem tag's onLoad, like routeTrackThroughEqualizer.
+ */
+export function routeStemThroughEqualizer(stemId: string, handle: AudioTagHandle): void {
+  const { context, filters } = getGraph();
+  disconnectStem(stemId);
+  try {
+    const source = context.createMediaElementSource(handle);
+    source.connect(filters[0]);
+    extraSources.set(stemId, source);
+  } catch (caughtError) {
+    console.warn('[music-output] stem routing failed:', caughtError);
+  }
+}
+
+/** Disconnects a stem that stopped playing beside the track. Never throws. */
+export function disconnectStem(stemId: string): void {
+  const source = extraSources.get(stemId);
+  extraSources.delete(stemId);
+  try {
+    source?.disconnect();
+  } catch {
+    // Already gone with its tag.
   }
 }
 

@@ -1052,3 +1052,52 @@ Still version 0.1.1 (the owner asked for these in the same version).
 
 **Next**
 - Build the 0.1.1 APK and device-test this and Entry 030's list.
+
+## 2026-12-09 · Entry 032 · Version 0.1.2: synced lyrics, stems in the player, one backup ZIP, picker names, the after-update freeze
+
+`version` 0.1.2 in `app.json`, `package.json` and `package-lock.json`; `android.versionCode` 3 (it was still 2 in 0.1.1, so 0.1.2 must be higher to install over it). Notes in `docs/releases/v0.1.2.md`; README, `Apks/README.md`, `docs/RELEASING.md` and `docs/ARCHITECTURE.md` updated.
+
+**Buttons stop working after updating (fix)**
+- Cause found in the code, not on a device: 0.1.1 renamed the folder-sync record to `library-folder-state-v2.json`, so the first sync after an update rewrote the whole library into the folder. Each file meant synchronous document-provider calls (`list`, `info`, `delete`, `createFile`) on the JS thread, plus reading every recording. On a fresh install there is no folder, hence no freeze. Taps queued behind that work looked like "random" dead buttons.
+- The folder sync is gone (below). The backup ZIP is built by `packBackupInStepsAsync` (`services/backup-format.ts`): fflate's streaming `Zip`, recordings stored as-is, read one at a time and pushed in 256 KB slices with `setTimeout(0)` between, so the UI gets a turn.
+
+**Backup: one ZIP, replaced (`services/backup-service.ts`, rewritten)**
+- Only two copies: the phone's working copy and `Sediment backup.zip` in the picked folder. "Back up now" and the automatic backup write that same file (`writeFolderBackupAsync`, one at a time). Automatic: 60 s after the last data change and when the app goes to the background; a `backup-pending.json` marker in documents survives restarts (caught up 20 s after opening).
+- After a successful write: dated ZIPs, `Sediment backup (n).zip` and `Sediment library` / `Sediment library (n)` folders that contain `manifest.json` or `fragments/` are deleted; the old state files too. Other folders are never touched.
+- Choosing a folder (`pickBackupFolderAsync`) looks for a backup ZIP, or a 0.1.1 library folder, and reads its manifest. Settings asks Restore / Start new / Cancel. Restore merges, then this phone's ZIP replaces the old one. Start new sets the new `backupFolderName` setting to "Sediment <date time>", a subfolder for this phone.
+- Restore from ZIP uses the new picker; Restore from folder takes a folder holding the ZIP or an old library folder.
+- Removed `services/library-folder-service.ts` and `hooks/use-library-folder-sync.ts`; `hooks/use-automatic-backup.ts` replaces the hook. The mirror planner in `engines/folder-mirror.ts` is unused now (TODO to remove); its entry-name helpers are still used by `FolderTree`. Settings' section is now "Backup".
+- Backup format version stays 4: `synced_lyrics` is an optional row field.
+
+**Real file names when adding audio (fix)**
+- New `services/file-picker.ts` (`pickFilesAsync`, `releasePickedFiles`) on expo-document-picker, which asks the provider for the display name. `File.pickFileAsync`'s `name` was the URI's end, often "msf:1000…". Used by import, attach audio/take, stems, videos and restore from ZIP. `choosePickedFileName` (`core/audio-files.ts`, tested) skips document ids and decodes URI names. Import dates now come from the picker's last-modified time (the cached copy's own dates are new).
+- Titles already stored as "msf:…" are left; the release notes say to rename them.
+
+**Synced lyrics**
+- Schema v7: `fragments.synced_lyrics` (LRC text). Carried through `Fragment`, rows, the backup and `MusicTrack.syncedLyrics` (refreshed while playing).
+- `engines/lyric-sync.ts` (tested): LRC parse (several tags per line, offset, word tags dropped) and format, SRT/VTT cues, active line by binary search, and the sync screen's rules (saved times kept for unchanged lines, a re-tap clears later times that would run backwards).
+- `app/lyrics-sync/[fragmentId].tsx`: plays the main recording with expo-audio (takes audio focus), a big tap button showing the next line, line list (tap to redo from a line, jumps 2 s before it), back 5 s, back a line, start over, save, remove timing. Taps take 150 ms off for reaction time.
+- Entry points: "Sync lyrics to the recording" on the song page (needs audio and lyrics), and a "Sync" pill on the player's lyrics card. Adding a timed .lrc/.srt/.vtt file sets the timing too, when its words replace the song's.
+- `LyricsCard`: with timings, the compact card shows the lines around the active one; the full view lights the active line, follows the song (paused 4 s after a manual scroll), and tapping a line seeks. Only for the main recording (a take has its own timing).
+
+**Stems in the player**
+- Now Playing, video off, main recording with stems: a column of stem buttons each side of the cover (`splitStemsForSides`), short labels (`getStemButtonLabel`). Lit = audible. First tap switches to stems with that one off (`toggleStemInMix`); "Stems · Full mix" on the cover returns to the file.
+- `use-music-player.tsx`: the main Audio tag keeps playing `muted` (volume is applied on the file source node, before the graph) as the clock; a hidden `StemAudio` tag per stem on the same AudioContext, routed through the equaliser (`routeStemThroughEqualizer` in `services/music-output.ts`), follows play/pause and seeks, and is re-seeked past 80 ms drift each second from an estimate of the main tag's position (`estimatePositionSeconds`, tested). A stem shorter than the song stops at its end and restarts when the song goes back into it. The mix belongs to one track id.
+
+**Player layout**
+- The first screen is the cover/video area plus the controls block (title, position, transport, next line, chips): the scroll view's height and the controls' height are measured, and the cover/video area takes the rest (cover at least 160 px). Lyrics, the queue, details and Practice are below the fold. The Lyrics and Up next chips (and the Next line) also scroll to the panel. The Next line now always keeps its space so the layout doesn't jump.
+
+**Checks**
+- `npx tsc --noEmit` passes · `npx expo lint` clean · `npx jest` 33 suites, all passing (new: picker names, step packer and leftovers, stem toggles, lyric sync).
+- The local `.expo/types/router.d.ts` (generated, git-ignored) was extended by hand for the new route; `expo start` regenerates it.
+
+**Not verified on a phone yet**
+- That expo-document-picker returns display names on the Android providers that gave "msf:" ids (Downloads, Recent, Drive).
+- The ZIP write/replace and the leftover clean-up on Google Drive and SD-card folders; the Restore / Start new prompt on a second phone.
+- That a muted main Audio tag plus stem tags stay in time on a real device, and how the drift re-seeks sound.
+- The first-screen sizing on short and tall screens, with and without stems and video.
+- Whether the after-update freeze is fully gone (the cause above is the likely one, found by reading the code).
+
+**Next**
+- Build the 0.1.2 APK with the `preview` profile, device-test the list above, tag `v0.1.2`.
+- Remove the unused mirror planner from `engines/folder-mirror.ts`.

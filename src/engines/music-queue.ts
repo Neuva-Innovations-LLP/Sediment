@@ -33,6 +33,8 @@ export interface MusicTrack {
   /** Artist the user typed for the song, if any. */
   artist: string | null;
   lyrics: string | null;
+  /** The lyrics with line times (LRC), when the song has been synced. */
+  syncedLyrics: string | null;
 }
 
 /** Repeat modes, in the order the Repeat button cycles through them. */
@@ -65,6 +67,7 @@ export function fragmentToTrack(fragment: Fragment): MusicTrack | null {
     musicalKey: fragment.musicalKey,
     artist: fragment.artist,
     lyrics: fragment.body,
+    syncedLyrics: fragment.syncedLyrics,
   };
 }
 
@@ -82,6 +85,7 @@ export function listenTrackToMusicTrack(track: ListenTrack): MusicTrack {
     musicalKey: track.fragment.musicalKey,
     artist: track.fragment.artist,
     lyrics: track.fragment.body,
+    syncedLyrics: track.fragment.syncedLyrics,
   };
 }
 
@@ -103,6 +107,7 @@ export function playlistEntriesToTracks(entries: readonly PlaylistEntry[], fragm
       musicalKey: fragment.musicalKey,
       artist: fragment.artist,
       lyrics: fragment.body,
+      syncedLyrics: fragment.syncedLyrics,
     });
   }
   return tracks;
@@ -164,6 +169,7 @@ export function refreshTrackDetails(track: MusicTrack, fragment: Fragment): Musi
     musicalKey: fragment.musicalKey,
     artist: fragment.artist,
     lyrics: fragment.body,
+    syncedLyrics: fragment.syncedLyrics,
   };
   const hasChanged = (Object.keys(refreshed) as (keyof MusicTrack)[]).some((field) => refreshed[field] !== track[field]);
   return hasChanged ? refreshed : track;

@@ -7,15 +7,20 @@
  * - Full: a full-screen view in the same tint with large lines. The lines
  *   fade in one after another as it opens, and the top and bottom edges fade
  *   into the background so lines drift in and out as you scroll.
- * Lyrics aren't timed, so nothing follows the playback position.
+ * Synced lyrics (0.1.2, engines/lyric-sync.ts): when the song has line
+ * times, the line being sung is lit and the others dimmed. The compact card
+ * shows the lines around it; the full view scrolls with the song (pausing
+ * for a few seconds after the user scrolls it) and tapping a line plays the
+ * song from there. Without times, a "Sync" pill opens the sync screen.
  */
 
-import { useEffect, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { getReadableTextColor, mixHexColors } from '@/core/colors';
+import { getActiveLineIndex, parseSyncedLyrics, type TimedLyricLine } from '@/engines/lyric-sync';
 import { Icon } from '@/ui/icons';
 import { useReducedMotion } from '@/ui/motion';
 import { COLORS, FONT_SIZE, RADIUS, SPACING } from '@/ui/theme';
@@ -24,7 +29,22 @@ interface LyricsCardProps {
   lyrics: string;
   title: string;
   artist: string | null;
+  /** LRC text with line times, or null when the song isn't synced. */
+  syncedLyrics?: string | null;
+  /** Playback position, for synced lyrics. */
+  positionSeconds?: number;
+  /** Plays the song from a time (tapping a synced line). */
+  onSeek?: (seconds: number) => void;
+  /** Opens the sync screen; shown as a pill when the lyrics aren't synced. */
+  onSync?: () => void;
 }
+
+/** Lines light up this much early, so the eye is on the line as it is sung. */
+const SYNC_LEAD_MS = 250;
+/** After the user scrolls the full view, it waits this long before following the song again. */
+const MANUAL_SCROLL_HOLD_MS = 4000;
+/** The active line sits this far down the full view. */
+const ACTIVE_LINE_TOP_RATIO = 0.3;
 
 /** Lines shown in the compact card. */
 const COMPACT_LINE_COUNT = 6;
@@ -42,8 +62,46 @@ const CARD_COLOR = mixHexColors(COLORS.surface, COLORS.accent, 0.28);
 const CARD_TEXT_COLOR = getReadableTextColor(CARD_COLOR, '#170A03', '#FFFFFF');
 
 /** Compact lyrics card that opens the full view. */
-export function LyricsCard({ lyrics, title, artist }: LyricsCardProps) {
+export function LyricsCard({ lyrics, title, artist, syncedLyrics = null, positionSeconds = 0, onSeek, onSync }: LyricsCardProps) {
   const [isFullOpen, setIsFullOpen] = useState(false);
+  const timedLines = useMemo(() => parseSyncedLyrics(syncedLyrics), [syncedLyrics]);
+  if (timedLines.length > 0) {
+    const activeIndex = getActiveLineIndex(timedLines, positionSeconds * 1000 + SYNC_LEAD_MS);
+    return (
+      <>
+        <SyncedCompact timedLines={timedLines} activeIndex={activeIndex} onOpen={() => setIsFullOpen(true)} />
+        {isFullOpen && (
+          <FullSyncedLyrics
+            timedLines={timedLines}
+            activeIndex={activeIndex}
+            title={title}
+            artist={artist}
+            onSeek={onSeek}
+            onClose={() => setIsFullOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
+  return <PlainLyricsCard lyrics={lyrics} title={title} artist={artist} onSync={onSync} isFullOpen={isFullOpen} setIsFullOpen={setIsFullOpen} />;
+}
+
+/** Untimed lyrics: the first lines, and the full view. */
+function PlainLyricsCard({
+  lyrics,
+  title,
+  artist,
+  onSync,
+  isFullOpen,
+  setIsFullOpen,
+}: {
+  lyrics: string;
+  title: string;
+  artist: string | null;
+  onSync?: () => void;
+  isFullOpen: boolean;
+  setIsFullOpen: (isOpen: boolean) => void;
+}) {
   const lines = lyrics.trim().split(/\r?\n/);
   const isLonger = lines.length > COMPACT_LINE_COUNT;
 
@@ -57,6 +115,12 @@ export function LyricsCard({ lyrics, title, artist }: LyricsCardProps) {
       >
         <View style={styles.cardHeader}>
           <Text style={[styles.cardLabel, { color: CARD_TEXT_COLOR }]}>Lyrics</Text>
+          {onSync && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Sync the lyrics to the song" onPress={onSync} hitSlop={8} style={styles.expandPill}>
+              <Icon name="timer" size={13} color={CARD_TEXT_COLOR} />
+              <Text style={[styles.expandText, { color: CARD_TEXT_COLOR }]}>Sync</Text>
+            </Pressable>
+          )}
           <View style={styles.expandPill}>
             <Text style={[styles.expandText, { color: CARD_TEXT_COLOR }]}>Expand</Text>
             <Icon name="chevron-right" size={14} color={CARD_TEXT_COLOR} />
@@ -136,6 +200,158 @@ function FullLyrics({ lines, title, artist, onClose }: { lines: string[]; title:
   );
 }
 
+/** Synced lyrics in the card: the line being sung and the next few. */
+function SyncedCompact({ timedLines, activeIndex, onOpen }: { timedLines: TimedLyricLine[]; activeIndex: number; onOpen: () => void }) {
+  const firstShown = Math.max(0, Math.min(activeIndex - 1, timedLines.length - COMPACT_LINE_COUNT));
+  const shownLines = timedLines.slice(firstShown, firstShown + COMPACT_LINE_COUNT);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Lyrics, synced. Now: ${timedLines[activeIndex]?.text ?? 'intro'}. Opens the full lyrics.`}
+      onPress={onOpen}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
+      <View style={styles.cardHeader}>
+        <Text style={[styles.cardLabel, { color: CARD_TEXT_COLOR }]}>Lyrics</Text>
+        <View style={styles.expandPill}>
+          <Text style={[styles.expandText, { color: CARD_TEXT_COLOR }]}>Expand</Text>
+          <Icon name="chevron-right" size={14} color={CARD_TEXT_COLOR} />
+        </View>
+      </View>
+      <View style={styles.syncedLines}>
+        {shownLines.map((line, offset) => {
+          const lineIndex = firstShown + offset;
+          return (
+            <Text
+              key={`${lineIndex}:${line.timeMs}`}
+              style={[styles.compactSyncedLine, { color: CARD_TEXT_COLOR }, lineIndex === activeIndex ? styles.lineActive : styles.lineInactive]}
+              numberOfLines={2}
+            >
+              {line.text || '♪'}
+            </Text>
+          );
+        })}
+      </View>
+      <EdgeFade color={CARD_COLOR} height={COMPACT_FADE_HEIGHT * 0.6} edge="bottom" />
+    </Pressable>
+  );
+}
+
+/** Full-screen synced lyrics that follow the song. */
+function FullSyncedLyrics({
+  timedLines,
+  activeIndex,
+  title,
+  artist,
+  onSeek,
+  onClose,
+}: {
+  timedLines: TimedLyricLine[];
+  activeIndex: number;
+  title: string;
+  artist: string | null;
+  onSeek?: (seconds: number) => void;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const isReduced = useReducedMotion();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const lineOffsets = useRef<number[]>([]);
+  const [viewHeight, setViewHeight] = useState(0);
+  const holdUntilMs = useRef(0);
+
+  // Follow the song, unless the user scrolled a moment ago.
+  useEffect(() => {
+    if (Date.now() < holdUntilMs.current || viewHeight === 0) return;
+    const offset = lineOffsets.current[Math.max(activeIndex, 0)];
+    if (offset === undefined) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, offset - viewHeight * ACTIVE_LINE_TOP_RATIO), animated: !isReduced });
+  }, [activeIndex, isReduced, viewHeight]);
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.full, { paddingTop: insets.top }]}>
+        <View style={styles.fullHeader}>
+          <View style={styles.fullHeaderText}>
+            <Text style={[styles.fullTitle, { color: CARD_TEXT_COLOR }]} numberOfLines={1}>
+              {title}
+            </Text>
+            {artist && (
+              <Text style={[styles.fullArtist, { color: CARD_TEXT_COLOR }]} numberOfLines={1}>
+                {artist}
+              </Text>
+            )}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close lyrics" onPress={onClose} hitSlop={12} style={styles.closeButton}>
+            <Icon name="chevron-down" size={26} color={CARD_TEXT_COLOR} />
+          </Pressable>
+        </View>
+        <View style={styles.fullBody} onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}>
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={[styles.fullContent, { paddingBottom: insets.bottom + viewHeight * 0.6 }]}
+            showsVerticalScrollIndicator={false}
+            onScrollBeginDrag={() => {
+              holdUntilMs.current = Date.now() + MANUAL_SCROLL_HOLD_MS;
+            }}
+            onMomentumScrollEnd={() => {
+              holdUntilMs.current = Date.now() + MANUAL_SCROLL_HOLD_MS;
+            }}
+          >
+            {timedLines.map((line, lineIndex) => (
+              <SyncedLine
+                key={`${lineIndex}:${line.timeMs}`}
+                text={line.text}
+                state={lineIndex === activeIndex ? 'active' : lineIndex < activeIndex ? 'past' : 'coming'}
+                onPress={
+                  onSeek
+                    ? () => {
+                        holdUntilMs.current = 0;
+                        onSeek(line.timeMs / 1000);
+                      }
+                    : undefined
+                }
+                onMeasured={(y) => {
+                  lineOffsets.current[lineIndex] = y;
+                }}
+              />
+            ))}
+          </ScrollView>
+          <EdgeFade color={CARD_COLOR} height={FULL_FADE_HEIGHT} edge="top" />
+          <EdgeFade color={CARD_COLOR} height={FULL_FADE_HEIGHT} edge="bottom" />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** One line of the full synced view. Memoised: only lines whose state changes redraw as the song plays. */
+const SyncedLine = memo(function SyncedLine({
+  text,
+  state,
+  onPress,
+  onMeasured,
+}: {
+  text: string;
+  state: 'past' | 'active' | 'coming';
+  onPress?: () => void;
+  onMeasured: (y: number) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={onPress ? `${text}. Plays from this line.` : text}
+      onPress={onPress}
+      onLayout={(event) => onMeasured(event.nativeEvent.layout.y)}
+      style={styles.syncedLineRow}
+    >
+      <Text style={[styles.fullLine, { color: CARD_TEXT_COLOR }, state === 'active' ? styles.lineActive : state === 'past' ? styles.linePast : styles.lineInactive]}>
+        {text || '♪'}
+      </Text>
+    </Pressable>
+  );
+}, (previous, next) => previous.text === next.text && previous.state === next.state && !!previous.onPress === !!next.onPress);
+
 /** A gradient from `color` to transparent along one edge, laid over text so it fades out. */
 function EdgeFade({ color, height, edge }: { color: string; height: number; edge: 'top' | 'bottom' }) {
   const gradientId = `lyricsFade-${edge}`;
@@ -184,4 +400,10 @@ const styles = StyleSheet.create({
   fullContent: { paddingHorizontal: SPACING.lg, paddingTop: FULL_FADE_HEIGHT * 0.6 },
   fullLine: { fontSize: 28, lineHeight: 40, fontWeight: '800', letterSpacing: -0.3 },
   stanzaGap: { height: 24 },
+  syncedLines: { gap: 4, overflow: 'hidden' },
+  compactSyncedLine: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  syncedLineRow: { paddingVertical: 4 },
+  lineActive: { opacity: 1 },
+  lineInactive: { opacity: 0.45 },
+  linePast: { opacity: 0.3 },
 });

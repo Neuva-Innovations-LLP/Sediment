@@ -68,6 +68,8 @@ export interface Fragment {
   /** Schema v6: album artist and a free comment, edited with the song details. */
   albumArtist: string | null;
   comment: string | null;
+  /** Schema v7: the lyrics with the time each line starts, as LRC text (engines/lyric-sync.ts); null when not synced. */
+  syncedLyrics: string | null;
 }
 
 /**

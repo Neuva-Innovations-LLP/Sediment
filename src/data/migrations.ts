@@ -138,6 +138,14 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE fragments ADD COLUMN comment TEXT;
     `,
   },
+  {
+    version: 7,
+    description: 'synced (timed) lyrics on fragments',
+    sql: `
+      -- LRC text ("[01:23.45]Line"), from the Sync lyrics screen or a timed lyrics file (engines/lyric-sync.ts).
+      ALTER TABLE fragments ADD COLUMN synced_lyrics TEXT;
+    `,
+  },
 ];
 
 /** Latest schema version the app knows about. */

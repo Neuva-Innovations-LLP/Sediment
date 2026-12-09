@@ -127,6 +127,30 @@ export function isDocumentIdName(name: string): boolean {
   return /^\d{6,}$/.test(trimmed) || /^(msf|document|video|audio|image|raw|primary|media|content):\S*$/i.test(trimmed);
 }
 
+/**
+ * The best name for a picked file: the provider's display name, unless it is
+ * missing or a document id, then the name from the URI (decoded) if that is
+ * a real name, else "Audio file". Path parts are dropped.
+ * ("msf:123", "Demo.mp3") → "Demo.mp3"; ("Demo.mp3", "msf:123") → "Demo.mp3".
+ */
+export function choosePickedFileName(displayName: string | null | undefined, uriName: string | null | undefined): string {
+  for (const candidate of [displayName, uriName]) {
+    if (!candidate) continue;
+    let decoded = candidate;
+    try {
+      decoded = decodeURIComponent(candidate);
+    } catch {
+      // Not URI-encoded; use as is.
+    }
+    const lastPart = decoded.split(/[/\\]/).pop()?.trim() ?? '';
+    if (lastPart && !isDocumentIdName(lastPart)) return lastPart;
+    // "primary:Demo.mp3" (a volume, then the name) → "Demo.mp3"; "msf:123" has no name in it.
+    const afterColon = lastPart.slice(lastPart.lastIndexOf(':') + 1).trim();
+    if (afterColon.includes('.') && !isDocumentIdName(afterColon)) return afterColon;
+  }
+  return 'Audio file';
+}
+
 /** File name without its extension, trimmed to a label length: "Vocals FINAL.wav" → "Vocals FINAL". Null for a document id ("msf:123"). */
 export function getLabelFromFileName(fileName: string, maxLength: number = 60): string | null {
   if (isDocumentIdName(fileName)) return null;

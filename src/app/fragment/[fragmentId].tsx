@@ -35,6 +35,7 @@ import {
   restoreFragmentAsync,
   returnToSinkAsync,
   saveFragmentTextAsync,
+  saveSyncedLyricsAsync,
   saveMusicalDetailsAsync,
   saveSongDetailsAsync,
   syncFragmentFileTagsAsync,
@@ -174,7 +175,11 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
       else setFileNote(`${fileResult.message} The details are saved in Sediment.`);
     });
   };
-  /** Reads a .txt / .lrc / .srt file into the lyrics; asks first when there are lyrics already. */
+  /**
+   * Reads a .txt / .lrc / .srt file into the lyrics; asks first when there are
+   * lyrics already. A file with line times also sets the synced lyrics when
+   * its words replace the song's.
+   */
   const addLyricsFromFileAsync = async () => {
     const fileResult = await pickLyricsFileAsync();
     if (fileResult.status === 'cancelled') return;
@@ -182,15 +187,27 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
       Alert.alert('Couldn’t add the lyrics', fileResult.reason);
       return;
     }
-    if (!bodyText.trim()) {
+    const applyFileLyrics = () => {
       setBodyText(fileResult.lyrics);
+      if (fileResult.syncedLyrics) void saveSyncedLyricsAsync(database, fragment.id, fileResult.syncedLyrics);
+    };
+    if (!bodyText.trim()) {
+      applyFileLyrics();
       return;
     }
     Alert.alert('This song already has lyrics', 'Replace them with the file’s lyrics, or add the file’s lyrics below?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Add below', onPress: () => setBodyText((currentText) => `${currentText.trimEnd()}\n\n${fileResult.lyrics}`) },
-      { text: 'Replace', style: 'destructive', onPress: () => setBodyText(fileResult.lyrics) },
+      { text: 'Add below', onPress: () => setBodyText((currentText) => `${currentText.trimEnd()}
+
+${fileResult.lyrics}`) },
+      { text: 'Replace', style: 'destructive', onPress: applyFileLyrics },
     ]);
+  };
+
+  /** Opens the tap-along screen that times each line to the recording. */
+  const openLyricSyncAsync = async () => {
+    await saveTextAsync();
+    router.push({ pathname: '/lyrics-sync/[fragmentId]', params: { fragmentId: fragment.id } });
   };
 
   const fullTakes = takes.filter((take) => take.kind === 'take');
@@ -361,6 +378,14 @@ function FragmentEditor({ fragment, takes, onChangedAsync }: FragmentEditorProps
           <AppButton label="Use the lyrics from the file" icon="lyrics" onPress={() => setBodyText(fileMetadata.lyrics ?? '')} />
         )}
         <AppButton label="Add lyrics from a file" icon="lyrics" variant="secondary" onPress={() => void addLyricsFromFileAsync()} />
+        {fragment.audioPath && bodyText.trim() !== '' && (
+          <AppButton
+            label={fragment.syncedLyrics ? 'Lyrics are synced · Adjust timing' : 'Sync lyrics to the recording'}
+            icon="timer"
+            variant="secondary"
+            onPress={() => void openLyricSyncAsync()}
+          />
+        )}
 
         <RecordingsSection
           fragment={fragment}

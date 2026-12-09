@@ -39,6 +39,7 @@ export function makeFragment(overrides: Partial<Fragment> = {}): Fragment {
     composer: null,
     albumArtist: null,
     comment: null,
+    syncedLyrics: null,
     ...overrides,
   };
 }

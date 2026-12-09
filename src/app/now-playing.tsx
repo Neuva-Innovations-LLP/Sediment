@@ -12,9 +12,20 @@
  * so the controls stay readable. Pulling the video down (or tapping it)
  * opens it full screen with only the position bar and play / pause; swipe
  * or press back to return to the player.
- * Lyrics are the song's own, or else the ones stored in the file.
+ * Lyrics are the song's own, or else the ones stored in the file. Synced
+ * lyrics light up the line being sung (ui/components/lyrics-card.tsx).
  * "Practice" opens the song's page, where pitch, A–B loop and the metronome
  * live.
+ *
+ * Layout (0.1.2): the first screen holds only the cover or video, the
+ * controls and the option chips, sized to the screen; lyrics, the queue and
+ * the song's details start below it and are reached by scrolling (or by the
+ * Lyrics / Up next chips, which scroll there).
+ *
+ * Stems (0.1.2): when the song has stems and the video is off, a small
+ * button per stem sits on each side of the cover. Tapping one switches the
+ * song from its mixed file to its stems with that one off; each tap then
+ * turns a stem on or off. "Full mix" goes back to the song's own file.
  */
 
 import * as Haptics from 'expo-haptics';
@@ -26,8 +37,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatDuration } from '@/core/labels';
 import type { MusicTrack, RepeatMode } from '@/engines/music-queue';
 import { useAudioMetadata } from '@/hooks/use-audio-metadata';
-import { useFragmentVideos } from '@/hooks/use-fragment-videos';
-import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type SleepTimer, useMusicStatus } from '@/hooks/use-music-player';
+import { getStemButtonLabel, isStemAudible, splitStemsForSides } from '@/engines/stem-mix';
+import { useFragmentStems, useFragmentVideos } from '@/hooks/use-fragment-videos';
+import { useCurrentTrack, useMusicPlayer, usePlaybackProgress, type PlayerStem, type SleepTimer, useMusicStatus } from '@/hooks/use-music-player';
 import { readVideoBackgroundSync, saveVideoBackground } from '@/services/player-preference';
 import { BackgroundVideo } from '@/ui/components/background-video';
 import { CoverArt } from '@/ui/components/cover-art';
@@ -66,6 +78,12 @@ export default function NowPlayingScreen() {
   const titleRef = useRef<ViewInstance>(null);
   /** Where the song's title sits on screen (unscrolled); the video's gradient starts there. */
   const [titleTop, setTitleTop] = useState<number | null>(null);
+  const stems = useFragmentStems(track?.fragmentId);
+  /** Height of the scrolling area, and of the controls block: the first screen is sized from them. */
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [controlsHeight, setControlsHeight] = useState(0);
+  /** Where the lyrics / queue panel starts in the page, for the chips to scroll to. */
+  const panelTopRef = useRef(0);
 
   const toggleVideo = () => {
     const isOn = !isVideoOn;
@@ -74,6 +92,17 @@ export default function NowPlayingScreen() {
   };
 
   const switchVideoView = (toFullScreen: boolean) => setIsVideoFullScreen(toFullScreen);
+
+  /** Shows a panel and scrolls down to it (it sits below the first screen). */
+  const openPanel = (nextPanel: Panel) => {
+    setPanel(nextPanel);
+    scrollRef.current?.scrollTo({ y: Math.max(0, panelTopRef.current - SPACING.md), animated: true });
+  };
+
+  const openLyricSync = () => {
+    if (!track) return;
+    router.push({ pathname: '/lyrics-sync/[fragmentId]', params: { fragmentId: track.fragmentId } });
+  };
 
   /** Measures the title's place on screen, allowing for how far the page is scrolled. */
   const measureTitle = () => {
@@ -91,10 +120,25 @@ export default function NowPlayingScreen() {
     );
   }
 
-  const coverSize = Math.min(windowWidth - SPACING.lg * 2, 420);
+  // Takes have their own timing and no stems: synced lyrics and stems belong to the song's main recording.
+  const isMainRecording = track.detail === null;
+  const backgroundVideoCandidate = isVideoOn ? videos[0] : undefined;
+  const playerStems: PlayerStem[] =
+    isMainRecording && !backgroundVideoCandidate
+      ? stems.map((stem) => ({ stemId: stem.id, label: stem.label, audioPath: stem.audioPath, durationMs: stem.durationMs }))
+      : [];
+  const hasStemButtons = playerStems.length > 0;
+  const availableWidth = windowWidth - SPACING.lg * 2 - (hasStemButtons ? (STEM_COLUMN_WIDTH + SPACING.sm) * 2 : 0);
+  // The top of the first screen: whatever the controls leave free (at least a usable minimum).
+  const measuredTopHeight = viewportHeight > 0 && controlsHeight > 0 ? viewportHeight - controlsHeight - SPACING.md : 0;
+  const coverSize = Math.max(
+    MIN_COVER_SIZE,
+    Math.min(availableWidth, 420, measuredTopHeight > 0 ? measuredTopHeight - SPACING.sm * 2 : Number.POSITIVE_INFINITY)
+  );
+  const topAreaHeight = Math.max(measuredTopHeight, coverSize + SPACING.sm * 2);
   // What plays after this one (the first track again when repeating the queue).
   const nextTrack = player.queue[index + 1] ?? (player.repeatMode === 'all' && player.queue.length > 1 ? player.queue[0] : undefined);
-  const backgroundVideo = isVideoOn ? videos[0] : undefined;
+  const backgroundVideo = backgroundVideoCandidate;
   const lyrics = track.lyrics ?? fileMetadata?.lyrics ?? null;
   const isShowingFullScreenVideo = isVideoFullScreen && backgroundVideo !== undefined;
 
@@ -164,6 +208,7 @@ export default function NowPlayingScreen() {
 
       <LockableScrollView
         ref={scrollRef}
+        onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
@@ -177,20 +222,41 @@ export default function NowPlayingScreen() {
       >
         {backgroundVideo ? (
           // The video shows through here, where the cover would be.
-          <VideoPullArea height={coverSize * 0.8} scrollRef={scrollRef} scrollYRef={scrollYRef} onOpen={() => switchVideoView(true)} />
+          <VideoPullArea height={topAreaHeight} scrollRef={scrollRef} scrollYRef={scrollYRef} onOpen={() => switchVideoView(true)} />
         ) : (
-        <View style={styles.coverWrap}>
-          <CoverArt
-            seed={track.fragmentId}
-            musicalKey={track.musicalKey}
-            tempoBpm={track.tempoBpm}
-            artworkUri={fileMetadata?.artworkUri}
-            size={coverSize}
-            radius={RADIUS.lg}
-          />
-        </View>
+          <View style={[styles.coverRow, { height: topAreaHeight }]}>
+            {hasStemButtons && (
+              <StemColumn stems={splitStemsForSides(playerStems).left} allStems={playerStems} trackId={track.trackId} />
+            )}
+            <View style={styles.coverWrap}>
+              <CoverArt
+                seed={track.fragmentId}
+                musicalKey={track.musicalKey}
+                tempoBpm={track.tempoBpm}
+                artworkUri={fileMetadata?.artworkUri}
+                size={coverSize}
+                radius={RADIUS.lg}
+              />
+              {player.stemMix?.trackId === track.trackId && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Playing stems. Go back to the full mix."
+                  onPress={player.playOriginalMix}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.fullMixPill, pressed && styles.pressed]}
+                >
+                  <Icon name="repeat" size={14} color={COLORS.textPrimary} />
+                  <Text style={styles.fullMixText}>Stems · Full mix</Text>
+                </Pressable>
+              )}
+            </View>
+            {hasStemButtons && (
+              <StemColumn stems={splitStemsForSides(playerStems).right} allStems={playerStems} trackId={track.trackId} />
+            )}
+          </View>
         )}
 
+        <View style={styles.controlsBlock} onLayout={(event) => setControlsHeight(event.nativeEvent.layout.height)}>
         <View ref={titleRef} style={styles.titleBlock} onLayout={measureTitle}>
           <Text style={styles.title} numberOfLines={2}>
             {track.title}
@@ -200,7 +266,7 @@ export default function NowPlayingScreen() {
               {track.artist ?? fileMetadata?.artist}
             </Text>
           )}
-          {track.subtitle && <Text style={styles.subtitle}>{track.subtitle}</Text>}
+          {track.subtitle && <Text style={styles.subtitle} numberOfLines={1}>{track.subtitle}</Text>}
         </View>
 
         {/* Keyed by track so a seek held on the previous track never carries over. */}
@@ -225,32 +291,47 @@ export default function NowPlayingScreen() {
           />
         </View>
 
-        {panel !== 'queue' && nextTrack && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Up next: ${nextTrack.title}. Shows the queue.`}
-            onPress={() => setPanel('queue')}
-            hitSlop={8}
-            style={({ pressed }) => [styles.nextPeek, pressed && styles.pressed]}
-          >
-            <Text style={styles.nextPeekLabel}>Next</Text>
-            <Text style={styles.nextPeekTitle} numberOfLines={1}>
-              {nextTrack.title}
-            </Text>
-          </Pressable>
-        )}
+        {/* Always takes its line, so the first screen doesn't jump when the queue ends. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={nextTrack ? `Up next: ${nextTrack.title}. Shows the queue.` : 'Nothing comes next.'}
+          onPress={() => openPanel('queue')}
+          disabled={!nextTrack}
+          hitSlop={8}
+          style={({ pressed }) => [styles.nextPeek, !nextTrack && styles.hidden, pressed && styles.pressed]}
+        >
+          <Text style={styles.nextPeekLabel}>Next</Text>
+          <Text style={styles.nextPeekTitle} numberOfLines={1}>
+            {nextTrack?.title ?? ' '}
+          </Text>
+        </Pressable>
 
         <View style={styles.toolRow}>
           <ToolChip icon="speed" label={player.playbackRate === 1 ? 'Speed' : `${player.playbackRate}×`} isActive={player.playbackRate !== 1} onPress={() => setOpenSheet('speed')} />
           <ToolChip icon="timer" label={formatSleepTimer(player.sleepTimer)} isActive={player.sleepTimer !== null} onPress={() => setOpenSheet('timer')} />
-          <ToolChip icon="lyrics" label="Lyrics" isActive={panel === 'lyrics'} onPress={() => setPanel('lyrics')} />
-          <ToolChip icon="queue" label="Up next" isActive={panel === 'queue'} onPress={() => setPanel('queue')} />
+          <ToolChip icon="lyrics" label="Lyrics" isActive={panel === 'lyrics'} onPress={() => openPanel('lyrics')} />
+          <ToolChip icon="queue" label="Up next" isActive={panel === 'queue'} onPress={() => openPanel('queue')} />
           {videos.length > 0 && <ToolChip icon="video" label="Video" isActive={isVideoOn} onPress={toggleVideo} />}
         </View>
+        </View>
 
+        <View
+          onLayout={(event) => {
+            panelTopRef.current = event.nativeEvent.layout.y;
+          }}
+        />
         {panel === 'lyrics' &&
           (lyrics ? (
-            <LyricsCard key={`lyrics:${track.trackId}`} lyrics={lyrics} title={track.title} artist={track.artist ?? fileMetadata?.artist ?? null} />
+            <LyricsCard
+              key={`lyrics:${track.trackId}`}
+              lyrics={lyrics}
+              title={track.title}
+              artist={track.artist ?? fileMetadata?.artist ?? null}
+              syncedLyrics={isMainRecording ? track.syncedLyrics : null}
+              positionSeconds={progress.currentSeconds}
+              onSeek={player.seekTo}
+              onSync={isMainRecording && track.lyrics ? openLyricSync : undefined}
+            />
           ) : (
             <View style={styles.panel}>
               <Text style={styles.emptyText}>No lyrics for this song. Add them on its page.</Text>
@@ -278,6 +359,36 @@ export default function NowPlayingScreen() {
       <SpeedSheet isVisible={openSheet === 'speed'} speed={player.playbackRate} onSelect={player.setPlaybackRate} onClose={() => setOpenSheet(null)} />
       <OptionSheet isVisible={openSheet === 'timer'} title="Sleep timer" note="Playback pauses when the timer ends." options={timerOptions} onClose={() => setOpenSheet(null)} />
     </SafeAreaView>
+  );
+}
+
+/** A column of stem buttons beside the cover. */
+function StemColumn({ stems, allStems, trackId }: { stems: PlayerStem[]; allStems: PlayerStem[]; trackId: string }) {
+  const player = useMusicPlayer();
+  return (
+    <View style={styles.stemColumn}>
+      {stems.map((stem) => {
+        const stemIndex = allStems.indexOf(stem);
+        const isAudible = isStemAudible(player.stemMix, trackId, stem.stemId);
+        const name = stem.label ?? `Stem ${stemIndex + 1}`;
+        return (
+          <Pressable
+            key={stem.stemId}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: isAudible }}
+            accessibilityLabel={`${name}, ${isAudible ? 'on' : 'off'}`}
+            accessibilityHint={player.stemMix ? undefined : 'Switches the song to its stems'}
+            onPress={withTick(() => player.toggleStem(allStems, stem.stemId))}
+            hitSlop={4}
+            style={({ pressed }) => [styles.stemButton, isAudible ? styles.stemButtonOn : styles.stemButtonOff, pressed && styles.pressed]}
+          >
+            <Text style={[styles.stemButtonLabel, isAudible ? styles.stemButtonLabelOn : styles.stemButtonLabelOff]} numberOfLines={1}>
+              {getStemButtonLabel(stem.label, stemIndex)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -414,6 +525,10 @@ function ToolChip({ icon, label, isActive, onPress }: { icon: IconName; label: s
 }
 
 const PLAY_BUTTON_SIZE = 72;
+/** Width of each column of stem buttons beside the cover. */
+const STEM_COLUMN_WIDTH = 52;
+/** The cover never gets smaller than this, even on short screens. */
+const MIN_COVER_SIZE = 160;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
@@ -424,8 +539,37 @@ const styles = StyleSheet.create({
   topCenter: { flex: 1, alignItems: 'center', gap: 2 },
   contextLabel: { color: COLORS.textPrimary, fontSize: FONT_SIZE.body, fontWeight: '600' },
   content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl, gap: SPACING.md },
-  coverWrap: { alignItems: 'center', marginTop: SPACING.sm },
-  titleBlock: { gap: 4, marginTop: SPACING.md },
+  coverRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.sm },
+  coverWrap: { alignItems: 'center', justifyContent: 'center' },
+  controlsBlock: { gap: SPACING.md },
+  stemColumn: { width: STEM_COLUMN_WIDTH, gap: SPACING.sm, alignItems: 'center', justifyContent: 'center' },
+  stemButton: {
+    width: STEM_COLUMN_WIDTH,
+    height: 40,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    paddingHorizontal: 2,
+  },
+  stemButtonOn: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+  stemButtonOff: { backgroundColor: 'transparent', borderColor: COLORS.border },
+  stemButtonLabel: { fontSize: 12, fontWeight: '800' },
+  stemButtonLabelOn: { color: COLORS.onAccent },
+  stemButtonLabelOff: { color: COLORS.textMuted },
+  fullMixPill: {
+    position: 'absolute',
+    bottom: SPACING.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  fullMixText: { color: COLORS.textPrimary, fontSize: FONT_SIZE.caption, fontWeight: '700' },
+  titleBlock: { gap: 4 },
   title: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
   artist: { color: COLORS.textPrimary, fontSize: FONT_SIZE.bodyLarge, opacity: 0.85 },
   subtitle: { color: COLORS.textSecondary, fontSize: FONT_SIZE.bodyLarge, fontFamily: FONT_FAMILY.mono },

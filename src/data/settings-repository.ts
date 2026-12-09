@@ -19,11 +19,17 @@ export interface AppSettings {
   /** Whether the daily Tide notification is on. */
   isTideEnabled: boolean;
   /**
-   * URI of the folder the user picked (null = none). It holds the always-current
-   * library copy, and backups are written there instead of the share sheet.
+   * URI of the folder the user picked (null = none). It holds the one backup
+   * ZIP, kept current by itself, instead of the share sheet.
    */
   backupFolderUri: string | null;
-  /** Epoch ms the library folder was last brought up to date (null = never). */
+  /**
+   * Subfolder inside the picked folder that holds the backup (null = the
+   * picked folder itself). Set when the picked folder already had another
+   * phone's backup and the user chose to start a new one beside it (0.1.2).
+   */
+  backupFolderName: string | null;
+  /** Epoch ms the library folder was last brought up to date (null = never). Not used since 0.1.2 (one ZIP, see lastBackupAt). */
   lastFolderSyncAt: number | null;
   /** Epoch ms of the last successful backup (null = never). */
   lastBackupAt: number | null;
@@ -41,6 +47,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tideMinute: DEFAULT_TIDE_MINUTE,
   isTideEnabled: true,
   backupFolderUri: null,
+  backupFolderName: null,
   lastFolderSyncAt: null,
   lastBackupAt: null,
   acceptedLegalVersion: null,
@@ -54,6 +61,7 @@ const SETTING_KEYS: Record<keyof AppSettings, string> = {
   tideMinute: 'tide_minute',
   isTideEnabled: 'is_tide_enabled',
   backupFolderUri: 'backup_folder_uri',
+  backupFolderName: 'backup_folder_name',
   lastFolderSyncAt: 'last_folder_sync_at',
   lastBackupAt: 'last_backup_at',
   acceptedLegalVersion: 'accepted_legal_version',

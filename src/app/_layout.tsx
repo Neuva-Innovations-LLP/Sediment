@@ -20,7 +20,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { DATABASE_NAME, migrateDatabaseAsync } from '@/data/database';
 import { LegalConsentProvider, useLegalConsent } from '@/hooks/use-legal-consent';
-import { useLibraryFolderSync } from '@/hooks/use-library-folder-sync';
+import { useAutomaticBackup } from '@/hooks/use-automatic-backup';
 import { MusicPlayerProvider } from '@/hooks/use-music-player';
 import { applyAudioModeAsync } from '@/services/audio-session';
 import { configureNotificationHandler, isTideNotification } from '@/services/tide-notifications';
@@ -57,7 +57,7 @@ export default function RootLayout() {
  */
 function AppNavigator() {
   const { hasAccepted } = useLegalConsent();
-  useLibraryFolderSync();
+  useAutomaticBackup();
   if (hasAccepted === null) return <LoadingScreen />;
 
   return (
@@ -79,6 +79,7 @@ function AppNavigator() {
             <Stack.Screen name="workbench" options={{ title: 'Workbench' }} />
             <Stack.Screen name="fragment/[fragmentId]" options={{ title: 'Idea' }} />
             <Stack.Screen name="stems/[fragmentId]" options={{ title: 'Stems' }} />
+            <Stack.Screen name="lyrics-sync/[fragmentId]" options={{ title: 'Sync lyrics' }} />
             <Stack.Screen name="playlists/[playlistId]" options={{ title: '' }} />
             <Stack.Screen name="tool/tuner" options={{ title: 'Tuner' }} />
             <Stack.Screen name="tool/metronome" options={{ title: 'Metronome' }} />

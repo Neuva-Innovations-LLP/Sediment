@@ -6,8 +6,13 @@
  * remembered with a fingerprint (text: a hash of its content; recordings:
  * size and last-changed time on the phone). Next time, only files whose
  * fingerprint changed are written again, and files no longer wanted are
- * deleted. Pure, so it's unit-tested; services/library-folder-service.ts
- * does the file work.
+ * deleted. Pure, so it's unit-tested.
+ *
+ * Since 0.1.2 the folder holds one backup ZIP instead of a mirrored library
+ * (services/backup-service.ts), so the mirror plan is no longer used. The
+ * entry-name helpers (pairEntryNames, getNameFromEntryUri) still are, by
+ * services/folder-tree.ts.
+ * TODO(0.1.3): remove planMirror and the fingerprints with their tests.
  */
 
 /** A file the folder should hold, with its current fingerprint. */

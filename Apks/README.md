@@ -8,6 +8,7 @@ The APK files themselves are not committed (they are large binaries; `*.apk` is 
 |---|---|---|
 | 0.1.0 | `v0.1.0` | [docs/releases/v0.1.0.md](../docs/releases/v0.1.0.md) |
 | 0.1.1 | `v0.1.1` | [docs/releases/v0.1.1.md](../docs/releases/v0.1.1.md) |
+| 0.1.2 | `v0.1.2` | [docs/releases/v0.1.2.md](../docs/releases/v0.1.2.md) |
 
 Build the APK for the current version:
 

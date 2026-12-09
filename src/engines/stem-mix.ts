@@ -55,3 +55,61 @@ export function getMixDurationMs(stemDurationsMs: readonly (number | null)[]): n
 function clampLevel(level: number): number {
   return Math.min(1, Math.max(0, level));
 }
+
+// ── Stems in the music player (0.1.2) ────────────────────────────────
+
+/**
+ * Which of a song's stems are heard in Now Playing. While this is null the
+ * player plays the song's own (mixed) file; once a stem is switched off it
+ * plays the stems instead, each on or off.
+ */
+export interface PlayerStemMix {
+  /** The queue track the mix belongs to; it ends when another track plays. */
+  trackId: string;
+  /** Stems heard, in the song's stem order. */
+  enabledStemIds: string[];
+}
+
+/**
+ * The mix after tapping a stem's button. Every stem starts audible (that is
+ * what the mixed file sounds like), so the first tap switches to the stems
+ * with the tapped one off; later taps switch one on or off.
+ */
+export function toggleStemInMix(currentMix: PlayerStemMix | null, trackId: string, allStemIds: readonly string[], stemId: string): PlayerStemMix {
+  const enabledStemIds = currentMix && currentMix.trackId === trackId ? currentMix.enabledStemIds : allStemIds;
+  const isOn = enabledStemIds.includes(stemId);
+  const nextEnabled = allStemIds.filter((candidateId) => (candidateId === stemId ? !isOn : enabledStemIds.includes(candidateId)));
+  return { trackId, enabledStemIds: nextEnabled };
+}
+
+/** True if `stemId` is heard: always in the mixed file, else when switched on. */
+export function isStemAudible(mix: PlayerStemMix | null, trackId: string, stemId: string): boolean {
+  if (!mix || mix.trackId !== trackId) return true;
+  return mix.enabledStemIds.includes(stemId);
+}
+
+/**
+ * Short text for a stem's button: the first word of its name, at most 5
+ * letters ("Lead vocals" → "Lead", "Instrumental" → "Instr"), or "S1", "S2"…
+ */
+export function getStemButtonLabel(label: string | null, stemIndex: number): string {
+  const firstWord = label?.trim().split(/[\s_\-–—.]+/).find(Boolean) ?? '';
+  if (!firstWord) return `S${stemIndex + 1}`;
+  return firstWord.length <= 5 ? firstWord : firstWord.slice(0, 5);
+}
+
+/** Splits stems between the two sides of the cover: the first half left, the rest right. */
+export function splitStemsForSides<Item>(stems: readonly Item[]): { left: Item[]; right: Item[] } {
+  const leftCount = Math.ceil(stems.length / 2);
+  return { left: stems.slice(0, leftCount), right: stems.slice(leftCount) };
+}
+
+/**
+ * Where the main track is now, from its last reported position: reports come
+ * a few times a second, so the time since then (at the playback speed) is
+ * added while playing.
+ */
+export function estimatePositionSeconds(reportedSeconds: number, reportedAtMs: number, nowMs: number, isPlaying: boolean, playbackRate: number): number {
+  if (!isPlaying) return reportedSeconds;
+  return reportedSeconds + (Math.max(0, nowMs - reportedAtMs) / 1000) * playbackRate;
+}

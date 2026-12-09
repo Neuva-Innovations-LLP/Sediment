@@ -4,7 +4,18 @@
  * Mute/solo rules and drift detection for the stem mixer.
  */
 
-import { getMixDurationMs, getStemVolumes, shouldResyncStem, STEM_DRIFT_TOLERANCE_MS, type StemChannel } from '@/engines/stem-mix';
+import {
+  estimatePositionSeconds,
+  getMixDurationMs,
+  getStemButtonLabel,
+  getStemVolumes,
+  isStemAudible,
+  shouldResyncStem,
+  splitStemsForSides,
+  STEM_DRIFT_TOLERANCE_MS,
+  toggleStemInMix,
+  type StemChannel,
+} from '@/engines/stem-mix';
 
 function channel(stemId: string, changes: Partial<StemChannel> = {}): StemChannel {
   return { stemId, isMuted: false, isSoloed: false, level: 1, ...changes };
@@ -60,5 +71,49 @@ describe('getMixDurationMs', () => {
   it('uses the longest known track', () => {
     expect(getMixDurationMs([1000, null, 3000])).toBe(3000);
     expect(getMixDurationMs([null])).toBeNull();
+  });
+});
+
+describe('stems in the music player', () => {
+  const stemIds = ['vox', 'inst', 'drums'];
+
+  it('switches to stems with the tapped one off, then toggles', () => {
+    const first = toggleStemInMix(null, 'T1', stemIds, 'vox');
+    expect(first).toEqual({ trackId: 'T1', enabledStemIds: ['inst', 'drums'] });
+    const second = toggleStemInMix(first, 'T1', stemIds, 'drums');
+    expect(second.enabledStemIds).toEqual(['inst']);
+    const third = toggleStemInMix(second, 'T1', stemIds, 'vox');
+    expect(third.enabledStemIds).toEqual(['vox', 'inst']);
+  });
+
+  it('starts again for another track', () => {
+    const mix = toggleStemInMix(null, 'T1', stemIds, 'vox');
+    expect(toggleStemInMix(mix, 'T2', stemIds, 'inst').enabledStemIds).toEqual(['vox', 'drums']);
+  });
+
+  it('hears every stem in the mixed file', () => {
+    expect(isStemAudible(null, 'T1', 'vox')).toBe(true);
+    const mix = { trackId: 'T1', enabledStemIds: ['inst'] };
+    expect(isStemAudible(mix, 'T1', 'vox')).toBe(false);
+    expect(isStemAudible(mix, 'T1', 'inst')).toBe(true);
+    expect(isStemAudible(mix, 'T2', 'vox')).toBe(true);
+  });
+
+  it('makes short button labels', () => {
+    expect(getStemButtonLabel('Lead vocals', 0)).toBe('Lead');
+    expect(getStemButtonLabel('Instrumental', 1)).toBe('Instr');
+    expect(getStemButtonLabel(null, 2)).toBe('S3');
+    expect(getStemButtonLabel('  ', 0)).toBe('S1');
+  });
+
+  it('splits stems between the sides', () => {
+    expect(splitStemsForSides([1, 2, 3])).toEqual({ left: [1, 2], right: [3] });
+    expect(splitStemsForSides([1, 2])).toEqual({ left: [1], right: [2] });
+  });
+
+  it('estimates the position between reports', () => {
+    expect(estimatePositionSeconds(10, 1000, 1500, true, 1)).toBeCloseTo(10.5);
+    expect(estimatePositionSeconds(10, 1000, 1500, true, 2)).toBeCloseTo(11);
+    expect(estimatePositionSeconds(10, 1000, 1500, false, 1)).toBe(10);
   });
 });

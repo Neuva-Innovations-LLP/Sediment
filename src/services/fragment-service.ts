@@ -192,6 +192,11 @@ export async function saveFragmentTextAsync(
   });
 }
 
+/** Saves (or with null, removes) an idea's synced lyrics: LRC text from engines/lyric-sync.ts. */
+export async function saveSyncedLyricsAsync(database: SQLiteDatabase, fragmentId: string, syncedLyrics: string | null): Promise<void> {
+  await updateFragmentAsync(database, fragmentId, { syncedLyrics: syncedLyrics?.trim() || null, lastTouchedAt: Date.now() });
+}
+
 /**
  * Saves an idea's key and tempo. Pass null to clear either one.
  * The tempo is clamped to MIN_TEMPO_BPM…MAX_TEMPO_BPM.

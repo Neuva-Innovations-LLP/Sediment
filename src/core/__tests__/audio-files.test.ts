@@ -3,6 +3,7 @@
  */
 
 import {
+  choosePickedFileName,
   getAudioFileExtension,
   getFileNameFromPath,
   getLabelFromFileName,
@@ -80,5 +81,19 @@ describe('document id names', () => {
   it('gives no label for a document id', () => {
     expect(getLabelFromFileName('msf:1000454829')).toBeNull();
     expect(getLabelFromFileName('Live at home.mp4')).toBe('Live at home');
+  });
+});
+
+describe('choosePickedFileName', () => {
+  it('prefers the display name and skips document ids', () => {
+    expect(choosePickedFileName('Demo vocals.mp3', 'msf:1000454829')).toBe('Demo vocals.mp3');
+    expect(choosePickedFileName('msf:1000454829', 'Demo%20vocals.mp3')).toBe('Demo vocals.mp3');
+    expect(choosePickedFileName(null, 'primary%3AMusic%2FSong.wav')).toBe('Song.wav');
+    expect(choosePickedFileName('primary:Song.wav', null)).toBe('Song.wav');
+  });
+
+  it('falls back when nothing usable is given', () => {
+    expect(choosePickedFileName('msf:12345678', '1000454829')).toBe('Audio file');
+    expect(choosePickedFileName(undefined, '')).toBe('Audio file');
   });
 });

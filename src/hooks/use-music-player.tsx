@@ -21,6 +21,11 @@
  *   last few seconds), or at the end of the current track.
  * - Play, pause, manual skips and seeks fade the volume briefly
  *   (engines/volume-fade.ts), so changes don't click or cut off mid-note.
+ * - Stems (0.1.2): Now Playing can switch a song from its mixed file to its
+ *   stems (vocals, instrumental…), each on or off. The main tag keeps playing
+ *   muted, as the clock: one more hidden Audio tag per stem follows it
+ *   (play, pause, seek) and is pulled back into line when it drifts
+ *   (engines/stem-mix.ts). Stems go through the same equaliser and fades.
  *
  * Playback status (time, playing, index) changes several times a second; it
  * lives in a small store read with useMusicStatus(), so only the components
@@ -47,10 +52,20 @@ import { subscribeToDataChanges } from '@/data/data-changes';
 import { getAllFragmentsAsync } from '@/data/fragment-repository';
 import { getSettingsAsync } from '@/data/settings-repository';
 import { getNextRepeatMode, refreshQueueDetails, shuffleKeepingFirst, type MusicTrack, type RepeatMode } from '@/engines/music-queue';
+import { estimatePositionSeconds, shouldResyncStem, STEM_SYNC_INTERVAL_MS, toggleStemInMix, type PlayerStemMix } from '@/engines/stem-mix';
 import { FADE_DURATIONS_MS, FADE_STEP_MS, getFadeVolume } from '@/engines/volume-fade';
 import { claimAudioFocus, releaseAudioFocus, type AudioFocusOwner } from '@/services/audio-session';
 import { doesAudioFileExist, getAudioFileUri } from '@/services/audio-storage';
-import { getMusicContext, getMusicVolume, resumeMusicContextAsync, routeTrackThroughEqualizer, setLiveEqualizer, setMusicVolume } from '@/services/music-output';
+import {
+  disconnectStem,
+  getMusicContext,
+  getMusicVolume,
+  resumeMusicContextAsync,
+  routeStemThroughEqualizer,
+  routeTrackThroughEqualizer,
+  setLiveEqualizer,
+  setMusicVolume,
+} from '@/services/music-output';
 
 /** Position updates shown at most this often. */
 const STATUS_UPDATE_INTERVAL_MS = 250;
@@ -70,6 +85,14 @@ export interface MusicStatus {
   currentIndex: number;
   currentTime: number;
   playing: boolean;
+}
+
+/** One stem of the current song, as the player needs it. */
+export interface PlayerStem {
+  stemId: string;
+  label: string | null;
+  audioPath: string;
+  durationMs: number | null;
 }
 
 /** Everything the music player offers to screens. */
@@ -97,6 +120,12 @@ export interface MusicPlayer {
   setSleepTimer: (sleepTimer: SleepTimer) => void;
   /** Stops and empties the queue (hides the mini-player). */
   stop: () => void;
+  /** Which stems are heard, once the current track plays its stems instead of its mixed file; null for the mixed file. */
+  stemMix: PlayerStemMix | null;
+  /** Switches a stem of the current track on or off (the first tap moves from the mixed file to the stems). */
+  toggleStem: (stems: readonly PlayerStem[], stemId: string) => void;
+  /** Goes back to the song's own mixed file. */
+  playOriginalMix: () => void;
 }
 
 const MusicPlayerContext = createContext<MusicPlayer | null>(null);
@@ -108,6 +137,15 @@ const MusicPlayerContext = createContext<MusicPlayer | null>(null);
 let musicStatus: MusicStatus = { currentIndex: 0, currentTime: 0, playing: false };
 const statusListeners = new Set<() => void>();
 let lastPositionNotifyMs = 0;
+/** The main tag's last reported position (unthrottled), which stems follow. */
+let lastMasterReport = { seconds: 0, atMs: 0 };
+
+/** Stem tags now mounted, by stem id, so a seek reaches them straight away (one app-wide player). */
+const stemSeekers = new Map<string, (seconds: number) => void>();
+
+function reportMasterPosition(seconds: number): void {
+  lastMasterReport = { seconds, atMs: Date.now() };
+}
 
 function setMusicStatus(patch: Partial<MusicStatus>): void {
   musicStatus = { ...musicStatus, ...patch };
@@ -251,6 +289,8 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   const [playbackRate, setPlaybackRateState] = useState(1);
   const [sleepTimer, setSleepTimer] = useState<SleepTimer>(null);
+  const [stemMix, setStemMix] = useState<PlayerStemMix | null>(null);
+  const [stemSources, setStemSources] = useState<readonly PlayerStem[]>([]);
 
   const currentIndex = queue.length > 0 ? Math.min(Math.max(statusIndex, 0), queue.length - 1) : -1;
   const currentTrack = currentIndex >= 0 ? queue[currentIndex] : null;
@@ -333,6 +373,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       const nextSource = getTrackSource(tracks[index] ?? null);
       claimAudioFocus(focusOwner);
       setMusicStatus({ currentIndex: index, currentTime: 0 });
+      reportMasterPosition(0);
       if (nextSource === latest.current.currentSource && audioRef.current) {
         // Same file already loaded: no new load will come, so restart it here.
         audioRef.current.seekToTime(0);
@@ -431,6 +472,8 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     (seconds: number) =>
       void changeWithDipAsync(FADE_DURATIONS_MS.seekOut, FADE_DURATIONS_MS.seekIn, () => {
         audioRef.current?.seekToTime(seconds);
+        reportMasterPosition(seconds);
+        for (const seekStem of stemSeekers.values()) seekStem(seconds);
         setMusicStatus({ currentTime: seconds });
       }),
     [changeWithDipAsync]
@@ -468,8 +511,18 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     setUnshuffledQueue([]);
     setContextLabel(null);
     setSleepTimer(null);
+    setStemMix(null);
     setMusicStatus({ currentIndex: 0, currentTime: 0, playing: false });
   }, [focusOwner, pauseImmediately]);
+
+  const toggleStem = useCallback((stems: readonly PlayerStem[], stemId: string) => {
+    const trackId = latest.current.currentTrack?.trackId;
+    if (!trackId || stems.length === 0) return;
+    setStemSources(stems);
+    setStemMix((current) => toggleStemInMix(current, trackId, stems.map((stem) => stem.stemId), stemId));
+  }, []);
+
+  const playOriginalMix = useCallback(() => setStemMix(null), []);
 
   // ---- Audio tag events -----------------------------------------------------
 
@@ -502,6 +555,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const handlePositionChange = useCallback((seconds: number) => {
+    reportMasterPosition(seconds);
     const nowMs = Date.now();
     if (nowMs - lastPositionNotifyMs < STATUS_UPDATE_INTERVAL_MS) return;
     lastPositionNotifyMs = nowMs;
@@ -518,6 +572,9 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   // Keep the notification in step with the track and play state.
   const currentTrackId = currentTrack?.trackId ?? null;
+
+  // Stems belong to one track: another track plays its mixed file (the old mix no longer matches).
+  const isStemMode = stemMix !== null && stemMix.trackId === currentTrackId && stemSources.length > 0;
   useEffect(() => {
     if (!currentTrack) return;
     showNotification(currentTrack, contextLabel, isPlaying, musicStatus.currentTime);
@@ -583,6 +640,9 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       setPlaybackRate,
       setSleepTimer,
       stop,
+      stemMix,
+      toggleStem,
+      playOriginalMix,
     }),
     [
       queue,
@@ -602,6 +662,9 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       cycleRepeat,
       setPlaybackRate,
       stop,
+      stemMix,
+      toggleStem,
+      playOriginalMix,
     ]
   );
 
@@ -616,6 +679,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
             source={currentSource}
             preload="auto"
             loop={repeatMode === 'one'}
+            muted={isStemMode}
             playbackRate={playbackRate}
             preservesPitch
             onLoad={handleLoad}
@@ -623,9 +687,139 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
             onPositionChange={handlePositionChange}
             onError={handleError}
           />
+          {isStemMode &&
+            stemSources.map((stem) => (
+              <StemAudio
+                key={`${currentTrackId}:${stem.stemId}`}
+                stem={stem}
+                isAudible={stemMix?.enabledStemIds.includes(stem.stemId) ?? true}
+                isPlaying={isPlaying}
+                playbackRate={playbackRate}
+              />
+            ))}
         </View>
       )}
     </MusicPlayerContext.Provider>
+  );
+}
+
+/** Where the main track is now, estimated between its position reports. */
+function getMasterSeconds(playbackRate: number): number {
+  return estimatePositionSeconds(lastMasterReport.seconds, lastMasterReport.atMs, Date.now(), musicStatus.playing, playbackRate);
+}
+
+/**
+ * One stem playing beside the (muted) main track. Starts, pauses and seeks
+ * with it, and every second checks it hasn't drifted. A stem shorter than
+ * the song stops at its end and starts again if the song goes back into it
+ * (a seek, or repeat one).
+ */
+function StemAudio({
+  stem,
+  isAudible,
+  isPlaying,
+  playbackRate,
+}: {
+  stem: PlayerStem;
+  isAudible: boolean;
+  isPlaying: boolean;
+  playbackRate: number;
+}) {
+  const audioRef = useRef<AudioTagHandle>(null);
+  const tagState = useRef({ isLoaded: false, isRunning: false, positionSeconds: 0, reportedAtMs: 0 });
+  const durationSeconds = stem.durationMs !== null ? stem.durationMs / 1000 : null;
+  const rateRef = useRef(playbackRate);
+  useLayoutEffect(() => {
+    rateRef.current = playbackRate;
+  });
+
+  /** Moves the stem to `seconds` and plays it if the music plays and the stem lasts that long. */
+  const syncTo = useCallback(
+    (seconds: number) => {
+      const handle = audioRef.current;
+      if (!handle || !tagState.current.isLoaded) return;
+      handle.seekToTime(seconds);
+      tagState.current.positionSeconds = seconds;
+      tagState.current.reportedAtMs = Date.now();
+      const isInside = durationSeconds === null || seconds < durationSeconds - 0.05;
+      if (musicStatus.playing && isInside && !tagState.current.isRunning) {
+        handle.play();
+        tagState.current.isRunning = true;
+      }
+    },
+    [durationSeconds]
+  );
+
+  useEffect(() => {
+    const stemId = stem.stemId;
+    stemSeekers.set(stemId, syncTo);
+    return () => {
+      stemSeekers.delete(stemId);
+      disconnectStem(stemId);
+    };
+  }, [stem.stemId, syncTo]);
+
+  // Follow play and pause.
+  useEffect(() => {
+    const handle = audioRef.current;
+    if (!handle || !tagState.current.isLoaded) return;
+    if (isPlaying) syncTo(getMasterSeconds(rateRef.current));
+    else {
+      handle.pause();
+      tagState.current.isRunning = false;
+    }
+  }, [isPlaying, syncTo]);
+
+  // While playing, pull the stem back into line (or restart it after its end).
+  useEffect(() => {
+    if (!isPlaying) return;
+    const intervalId = setInterval(() => {
+      const handle = audioRef.current;
+      if (!handle || !tagState.current.isLoaded) return;
+      const masterSeconds = getMasterSeconds(rateRef.current);
+      if (!tagState.current.isRunning) {
+        syncTo(masterSeconds);
+        return;
+      }
+      const { positionSeconds, reportedAtMs } = tagState.current;
+      const stemSeconds = estimatePositionSeconds(positionSeconds, reportedAtMs, Date.now(), true, rateRef.current);
+      if (shouldResyncStem(masterSeconds * 1000, stemSeconds * 1000, stem.durationMs)) syncTo(masterSeconds);
+    }, STEM_SYNC_INTERVAL_MS);
+    return () => clearInterval(intervalId);
+  }, [isPlaying, stem.durationMs, syncTo]);
+
+  const handleLoad = useCallback(() => {
+    const handle = audioRef.current;
+    if (!handle) return;
+    routeStemThroughEqualizer(stem.stemId, handle);
+    tagState.current.isLoaded = true;
+    tagState.current.isRunning = false;
+    if (musicStatus.playing) syncTo(getMasterSeconds(rateRef.current));
+  }, [stem.stemId, syncTo]);
+
+  const handlePositionChange = useCallback((seconds: number) => {
+    tagState.current.positionSeconds = seconds;
+    tagState.current.reportedAtMs = Date.now();
+  }, []);
+
+  const handleEnded = useCallback(() => {
+    tagState.current.isRunning = false;
+  }, []);
+
+  return (
+    <Audio
+      ref={audioRef}
+      context={getMusicContext()}
+      source={getAudioFileUri(stem.audioPath)}
+      preload="auto"
+      muted={!isAudible}
+      playbackRate={playbackRate}
+      preservesPitch
+      onLoad={handleLoad}
+      onEnded={handleEnded}
+      onPositionChange={handlePositionChange}
+      onError={(error: Error) => console.warn(`[music] stem ${stem.stemId} failed:`, error)}
+    />
   );
 }
 

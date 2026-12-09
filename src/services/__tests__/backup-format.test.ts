@@ -13,7 +13,11 @@ import {
   getBackupAudioEntries,
   getBackupTextEntries,
   isDatedBackupFileName,
+  isDuplicateFolderBackupFileName,
+  isLegacyLibraryFolderName,
   packBackup,
+  packBackupInStepsAsync,
+  readBackupManifest,
   readBackupEntries,
   unpackBackup,
 } from '@/services/backup-format';
@@ -249,5 +253,51 @@ describe('isDatedBackupFileName', () => {
     expect(isDatedBackupFileName('Sediment backup.zip')).toBe(false);
     expect(isDatedBackupFileName('sediment-backup-notes.zip')).toBe(false);
     expect(isDatedBackupFileName('holiday-2026-03-14-0930.zip')).toBe(false);
+  });
+});
+
+describe('packing a backup in steps', () => {
+  const audioFragment = makeFragment({ id: 'STEP1', title: 'Harbour Lights', body: 'line one', audioPath: 'fragments/STEP1/original.m4a' });
+  const silentFragment = makeFragment({ id: 'STEP2', title: 'Lost file', audioPath: 'fragments/STEP2/original.m4a' });
+  const rows = { fragmentRows: [fragmentToRow(audioFragment), fragmentToRow(silentFragment)], impressionRows: [], takeRows: [] };
+  // Bigger than one slice, so the slicing is exercised.
+  const bigAudio = new Uint8Array(600 * 1024).map((_, index) => index % 251);
+
+  it('makes a ZIP that restores like packBackup, yielding between slices', async () => {
+    let yieldCount = 0;
+    const { zipBytes, missingCount } = await packBackupInStepsAsync({
+      rows,
+      appVersion: '0.1.2',
+      exportedAt: 77,
+      readAudioBytesAsync: async (audioPath) => (audioPath === audioFragment.audioPath ? bigAudio : null),
+      yieldAsync: async () => {
+        yieldCount += 1;
+      },
+    });
+    expect(missingCount).toBe(1);
+    expect(yieldCount).toBeGreaterThan(2);
+    const contents = unpackBackup(zipBytes);
+    expect(contents.fragmentRows).toHaveLength(2);
+    expect(contents.audioBytesByFragmentId.get('STEP1')).toEqual(bigAudio);
+    expect(contents.audioBytesByFragmentId.has('STEP2')).toBe(false);
+    expect(readBackupManifest(zipBytes)).toMatchObject({ format: 'sediment-backup', appVersion: '0.1.2', exportedAt: 77, fragmentCount: 2 });
+  });
+
+  it('reads no manifest from a ZIP that is not a backup', () => {
+    expect(readBackupManifest(zipSync({ 'notes.txt': strToU8('hi') }))).toBeNull();
+    expect(readBackupManifest(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+});
+
+describe('folder leftovers from older versions', () => {
+  it('spots "(1)" copies of the folder backup', () => {
+    expect(isDuplicateFolderBackupFileName('Sediment backup (1).zip')).toBe(true);
+    expect(isDuplicateFolderBackupFileName('Sediment backup.zip')).toBe(false);
+  });
+
+  it('spots the old library folders', () => {
+    expect(isLegacyLibraryFolderName('Sediment library')).toBe(true);
+    expect(isLegacyLibraryFolderName('Sediment library (3)')).toBe(true);
+    expect(isLegacyLibraryFolderName('Sediment library notes')).toBe(false);
   });
 });

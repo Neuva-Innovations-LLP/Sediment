@@ -50,6 +50,8 @@ export interface FragmentRow {
   /** Added in schema v6. Optional so older backups still read. */
   album_artist?: string | null;
   comment?: string | null;
+  /** Added in schema v7. Optional so older backups still read. */
+  synced_lyrics?: string | null;
 }
 
 /** Raw row of the `takes` table (schema v3). */
@@ -120,6 +122,7 @@ export function rowToFragment(row: FragmentRow): Fragment {
     composer: row.composer ?? null,
     albumArtist: row.album_artist ?? null,
     comment: row.comment ?? null,
+    syncedLyrics: row.synced_lyrics ?? null,
   };
 }
 
@@ -150,6 +153,7 @@ export function fragmentToRow(fragment: Fragment): FragmentRow {
     composer: fragment.composer,
     album_artist: fragment.albumArtist,
     comment: fragment.comment,
+    synced_lyrics: fragment.syncedLyrics,
   };
 }
 
@@ -268,6 +272,7 @@ export const FRAGMENT_COLUMN_NAMES: Record<keyof Fragment, keyof FragmentRow> = 
   composer: 'composer',
   albumArtist: 'album_artist',
   comment: 'comment',
+  syncedLyrics: 'synced_lyrics',
 };
 
 /**

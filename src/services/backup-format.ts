@@ -25,13 +25,14 @@ reads well in a file manager; restore finds them through db.json. Older backups
  * Rows use the same snake_case shape as the database. `audio_path` stays
  * relative, so a backup restores correctly on a different phone.
  *
- * The library folder (services/library-folder-service.ts) uses this same
- * layout, unzipped, so a folder copy and a ZIP backup read back the same way:
- * getBackupTextEntries and getBackupAudioEntries describe the files, and
- * readBackupEntries turns files back into contents.
+ * Before 0.1.2 a "library folder" kept this same layout unzipped in the
+ * user's folder; readBackupEntries still reads such a folder back (restore),
+ * the same way as a ZIP. Since 0.1.2 the folder holds only the ZIP, built by
+ * packBackupInStepsAsync. synced_lyrics (schema v7) is an optional row
+ * field, so the format version stays 4.
  */
 
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate, ZipPassThrough, zipSync, type Zippable } from 'fflate';
 
 import { getFileNameFromPath, getTakeIdFromFileName, isOriginalAudioFileName, ORIGINAL_AUDIO_BASE_NAME, toSafeFileBaseName } from '@/core/audio-files';
 import { BACKUP_FORMAT_VERSION, LYRIC_FILE_NAME } from '@/core/constants';
@@ -211,6 +212,93 @@ export function packBackup(contents: Omit<BackupContents, 'manifest'> & { appVer
     if (audioBytes) zipEntries[audioEntry.entryPath] = [audioBytes, { level: 0 }];
   }
   return zipSync(zipEntries, { level: 6 });
+}
+
+/** Bytes handed to the ZIP writer at a time; the UI gets a turn between slices. */
+const PACK_SLICE_BYTES = 256 * 1024;
+
+/**
+ * Builds the same ZIP as packBackup, but one file at a time and in slices,
+ * waiting on `yieldAsync` between them so taps and animations keep running
+ * while a large library is packed. Recordings are read only when their turn
+ * comes (`readAudioBytesAsync`), so they are never all in memory at once
+ * beside the ZIP. A recording that can't be read is left out and counted.
+ */
+export async function packBackupInStepsAsync(options: {
+  rows: BackupRows;
+  appVersion: string;
+  exportedAt: number;
+  readAudioBytesAsync: (audioPath: string) => Promise<Uint8Array | null>;
+  yieldAsync: () => Promise<void>;
+}): Promise<{ zipBytes: Uint8Array; missingCount: number }> {
+  const chunks: Uint8Array[] = [];
+  let zipError: Error | null = null;
+  let isFinished = false;
+  const zip = new Zip((error, chunk, isFinal) => {
+    if (error) zipError = error;
+    else chunks.push(chunk);
+    if (isFinal) isFinished = true;
+  });
+
+  const textEntries = getBackupTextEntries(options.rows, { appVersion: options.appVersion, exportedAt: options.exportedAt });
+  for (const [entryPath, text] of Object.entries(textEntries)) {
+    const entry = new ZipDeflate(entryPath, { level: 6 });
+    zip.add(entry);
+    entry.push(strToU8(text), true);
+  }
+  let missingCount = 0;
+  for (const audioEntry of getBackupAudioEntries(options.rows)) {
+    await options.yieldAsync();
+    const audioBytes = await options.readAudioBytesAsync(audioEntry.audioPath);
+    if (!audioBytes) {
+      missingCount += 1;
+      continue;
+    }
+    // Recordings are already compressed: stored as they are (like packBackup's level 0).
+    const entry = new ZipPassThrough(audioEntry.entryPath);
+    zip.add(entry);
+    if (audioBytes.length === 0) entry.push(audioBytes, true);
+    for (let offset = 0; offset < audioBytes.length; offset += PACK_SLICE_BYTES) {
+      const end = Math.min(offset + PACK_SLICE_BYTES, audioBytes.length);
+      entry.push(audioBytes.subarray(offset, end), end === audioBytes.length);
+      if (end < audioBytes.length) await options.yieldAsync();
+    }
+  }
+  zip.end();
+  if (zipError) throw zipError;
+  if (!isFinished) throw new Error('The backup ZIP was not finished.');
+
+  const totalLength = chunks.reduce((total, chunk) => total + chunk.length, 0);
+  const zipBytes = new Uint8Array(totalLength);
+  let position = 0;
+  for (const chunk of chunks) {
+    zipBytes.set(chunk, position);
+    position += chunk.length;
+  }
+  return { zipBytes, missingCount };
+}
+
+/** Reads only manifest.json from ZIP bytes, or null if it isn't a Sediment backup. Never throws. */
+export function readBackupManifest(zipBytes: Uint8Array): BackupManifest | null {
+  try {
+    const entries = unzipSync(zipBytes, { filter: (file) => file.name === 'manifest.json' });
+    const manifestBytes = entries['manifest.json'];
+    if (!manifestBytes) return null;
+    const manifest = JSON.parse(strFromU8(manifestBytes)) as BackupManifest;
+    return manifest.format === BACKUP_FORMAT_ID ? manifest : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Copies left beside the folder backup by providers that won't overwrite: "Sediment backup (1).zip". */
+export function isDuplicateFolderBackupFileName(fileName: string): boolean {
+  return /^Sediment backup \(\d+\)\.zip$/i.test(fileName);
+}
+
+/** The library folders kept by 0.1.0 and 0.1.1 ("Sediment library", "Sediment library (2)"), replaced by the one ZIP in 0.1.2. */
+export function isLegacyLibraryFolderName(folderName: string): boolean {
+  return /^Sediment library(?: \(\d+\))?$/.test(folderName);
 }
 
 /**

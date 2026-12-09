@@ -5,10 +5,10 @@
  * 0. Appearance: colour theme, accent and cover style (applying restarts the app).
  * 0b. Equaliser: five bands and presets, used when saving a new version of a recording.
  * 1. Daily Tide: on/off and time (30-minute steps).
- * 2. Library folder & backup: pick a folder (e.g. in Google Drive) that always
- *    holds a full copy of the library, back up a ZIP now (one "Sediment
- *    backup.zip" that each backup replaces), restore from a ZIP or from a
- *    library folder.
+ * 2. Backup: pick a folder (e.g. in Google Drive) that holds one
+ *    "Sediment backup.zip", replaced by every backup and kept current by
+ *    itself; back up now; restore from a ZIP or from a folder. Picking a
+ *    folder that already has a backup (a new phone) offers to restore it.
  * 3. Import: bring in old voice memos (they keep their original dates).
  * 4. Released ideas: restorable for 30 days.
  * 5. Support Sediment: buy the team a coffee (opens in the browser).
@@ -29,14 +29,17 @@ import { useFocusData } from '@/hooks/use-focus-data';
 import { useNowMs } from '@/hooks/use-now';
 import { BackupFormatError } from '@/services/backup-format';
 import {
-  chooseBackupFolderAsync,
   clearBackupFolderAsync,
+  connectBackupFolderAsync,
   exportBackupAsync,
+  pickBackupFolderAsync,
   restoreBackupAsync,
+  restoreFromFolderAsync,
+  type ExportResult,
+  type FolderChoice,
   type RestoreResult,
 } from '@/services/backup-service';
 import { importAudioFilesAsync, type ImportResult } from '@/services/import-service';
-import { LIBRARY_FOLDER_NAME, restoreFromLibraryFolderAsync, syncLibraryFolderAsync, type FolderSyncResult } from '@/services/library-folder-service';
 import { setLiveEqualizer } from '@/services/music-output';
 import { applyThemePreferenceAsync, readSavedAccentsSync, saveSavedAccentsAsync } from '@/services/theme-preference';
 import { syncTideScheduleAsync } from '@/services/tide-notifications';
@@ -190,41 +193,46 @@ export default function SettingsScreen() {
         )}
       </Section>
 
-      {/* 2. Library folder & backup */}
-      <Section title="Library folder & backup">
+      {/* 2. Backup */}
+      <Section title="Backup">
         {settings.backupFolderUri ? (
           <Text style={styles.hint}>
-            Your songs, recordings, videos, lyrics, playlists and details are kept in {describeFolder(settings.backupFolderUri)} › {LIBRARY_FOLDER_NAME}
-            {settings.lastFolderSyncAt ? `, last updated ${formatRelativeAge(settings.lastFolderSyncAt, nowMs)}` : ''}. Changes are copied
-            there by themselves a few seconds after you make them.
+            Your songs, recordings, videos, lyrics, playlists and details are backed up to one file, “Sediment backup.zip”, in{' '}
+            {describeFolder(settings.backupFolderUri)}
+            {settings.backupFolderName ? ` › ${settings.backupFolderName}` : ''}
+            {settings.lastBackupAt ? `, last saved ${formatRelativeAge(settings.lastBackupAt, nowMs)}` : ''}. It is replaced each time, a minute
+            after you change something and when you leave the app, so the folder never fills up with copies.
           </Text>
         ) : (
           <Text style={styles.hint}>
-            Pick a folder, for example in Google Drive, OneDrive, Dropbox or iCloud Drive, and Sediment keeps your whole library there:
-            every song, recording and video, your lyrics, playlists and details, updated by itself after each change.
+            Pick a folder, for example in Google Drive, OneDrive, Dropbox or iCloud Drive, and Sediment keeps one backup there, “Sediment
+            backup.zip”, updated by itself. On a new phone, pick the same folder to bring everything back.
           </Text>
         )}
         <View style={styles.buttonRow}>
           <AppButton
-            label={busyAction === 'folder' ? 'Copying…' : settings.backupFolderUri ? 'Change folder' : 'Choose folder'}
+            label={busyAction === 'folder' ? 'Saving…' : settings.backupFolderUri ? 'Change folder' : 'Choose folder'}
             variant={settings.backupFolderUri ? 'secondary' : 'primary'}
             isDisabled={busyAction !== null}
             onPress={() =>
               runActionAsync('folder', async () => {
-                if (!(await chooseBackupFolderAsync(database))) return;
-                showFolderSyncResult(await syncLibraryFolderAsync(database));
+                const choice = await pickBackupFolderAsync();
+                if (choice.status === 'cancelled') return;
+                const shouldRestore = choice.foundBackup ? await askToRestoreFoundBackupAsync(choice) : false;
+                if (shouldRestore === null) return;
+                const { restoreResult, backupResult } = await connectBackupFolderAsync(database, choice, shouldRestore);
+                if (restoreResult) showRestoreResult(restoreResult);
+                else showBackupResult(backupResult);
               })
             }
             style={styles.flexButton}
           />
-          {settings.backupFolderUri && (
-            <AppButton
-              label={busyAction === 'sync' ? 'Updating…' : 'Update now'}
-              isDisabled={busyAction !== null}
-              onPress={() => runActionAsync('sync', async () => showFolderSyncResult(await syncLibraryFolderAsync(database)))}
-              style={styles.flexButton}
-            />
-          )}
+          <AppButton
+            label={busyAction === 'export' ? 'Backing up…' : 'Back up now'}
+            isDisabled={busyAction !== null}
+            onPress={() => runActionAsync('export', async () => showBackupResult(await exportBackupAsync(database)))}
+            style={styles.flexButton}
+          />
         </View>
         {settings.backupFolderUri && (
           <AppButton
@@ -235,35 +243,21 @@ export default function SettingsScreen() {
           />
         )}
         <Text style={styles.hint}>
-          Sediment still keeps its working copy on this phone, so everything plays and records offline. The app that owns the folder
-          does the uploading; Sediment never goes online.
+          {settings.backupFolderUri
+            ? 'Sediment keeps its working copy on this phone, so everything plays and records offline. The app that owns the folder does the uploading; Sediment never goes online.'
+            : `${settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}. ` : ''}Without a folder, “Back up now” makes a ZIP to save or send wherever you like.`}
         </Text>
-
-        <Text style={styles.hint}>
-          {settings.lastBackupAt ? `Last backup ${formatRelativeAge(settings.lastBackupAt, nowMs)}.` : 'No backups yet.'} A backup is one
-          ZIP of the same files, {settings.backupFolderUri ? 'saved in the folder above as “Sediment backup.zip” and replaced by each new backup' : 'to save or send wherever you like'}.
-        </Text>
-        <AppButton
-          label={busyAction === 'export' ? 'Backing up…' : 'Back up now'}
-          isDisabled={busyAction !== null}
-          onPress={() =>
-            runActionAsync('export', async () => {
-              const exportResult = await exportBackupAsync(database);
-              if (exportResult.destination === 'folder') Alert.alert('Backed up', `Saved ${exportResult.fileName}.`);
-            })
-          }
-        />
         <View style={styles.buttonRow}>
           <AppButton
-            label={busyAction === 'restore' ? 'Restoring…' : 'Restore a backup'}
+            label={busyAction === 'restore' ? 'Restoring…' : 'Restore from ZIP'}
             isDisabled={busyAction !== null}
             onPress={() => runActionAsync('restore', async () => showRestoreResult(await restoreBackupAsync(database)))}
             style={styles.flexButton}
           />
           <AppButton
-            label={busyAction === 'restore-folder' ? 'Restoring…' : 'Restore a folder'}
+            label={busyAction === 'restore-folder' ? 'Restoring…' : 'Restore from folder'}
             isDisabled={busyAction !== null}
-            onPress={() => runActionAsync('restore-folder', async () => showRestoreResult(await restoreFromLibraryFolderAsync(database)))}
+            onPress={() => runActionAsync('restore-folder', async () => showRestoreResult(await restoreFromFolderAsync(database)))}
             style={styles.flexButton}
           />
         </View>
@@ -345,13 +339,36 @@ function describeImportResult(importResult: ImportResult): string {
   return lines.join('\n');
 }
 
-/** Tells the user what an "Update now" or a first copy did. */
-function showFolderSyncResult(syncResult: FolderSyncResult | null): void {
-  if (!syncResult) return;
-  const changed = syncResult.writtenCount + syncResult.deletedCount;
-  const lines = [changed === 0 ? 'The folder was already up to date.' : `Copied ${syncResult.writtenCount} files and removed ${syncResult.deletedCount}.`];
-  if (syncResult.missingCount > 0) lines.push(`${syncResult.missingCount} recordings are missing on this phone and could not be copied.`);
-  Alert.alert('Library folder', lines.join('\n'));
+/** Tells the user where a backup went. Nothing for the share sheet (it speaks for itself). */
+function showBackupResult(backupResult: ExportResult | null): void {
+  if (!backupResult || backupResult.destination !== 'folder') return;
+  const lines = [`Saved “${backupResult.fileName}”. It replaces the previous backup.`];
+  if (backupResult.missingCount > 0) lines.push(`${backupResult.missingCount} recordings are missing on this phone and couldn’t be included.`);
+  Alert.alert('Backed up', lines.join('\n'));
+}
+
+/**
+ * The picked folder already has a Sediment backup (another phone, or before
+ * a reinstall): restore it, or keep it and back this phone up beside it.
+ * Resolves null when the user cancels.
+ */
+function askToRestoreFoundBackupAsync(choice: Extract<FolderChoice, { status: 'picked' }>): Promise<boolean | null> {
+  const manifest = choice.foundBackup?.manifest;
+  const details = manifest
+    ? ` It has ${manifest.fragmentCount} ideas${manifest.exportedAt ? `, saved ${new Date(manifest.exportedAt).toLocaleDateString()}` : ''}.`
+    : '';
+  return new Promise((resolve) => {
+    Alert.alert(
+      'Sediment backup found',
+      `This folder already has a Sediment backup.${details} Restore it to this phone? Ideas already here are kept.\n\nIf you choose “Start new”, this phone gets its own folder inside it and that backup is left alone.`,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+        { text: 'Start new', onPress: () => resolve(false) },
+        { text: 'Restore', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) }
+    );
+  });
 }
 
 /** Tells the user what a restore added. Nothing for a cancelled picker. */

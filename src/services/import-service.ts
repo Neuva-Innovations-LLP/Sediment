@@ -14,7 +14,6 @@
  * unplayable ideas.
  */
 
-import { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { getAudioFileExtension, normalizeFileTimestamp } from '@/core/audio-files';
@@ -25,6 +24,7 @@ import { buildNewFragment, insertFragmentAsync } from '@/data/fragment-repositor
 import { getAudioMetadataAsync } from './audio-metadata';
 import { probeAudioFileAsync } from './audio-probe';
 import { copyAudioIntoFragmentAsync, deleteFragmentFiles, getAudioFileUri } from './audio-storage';
+import { pickFilesAsync, releasePickedFiles, type PickedFile } from './file-picker';
 
 /** Outcome of an import run. */
 export interface ImportResult {
@@ -38,24 +38,34 @@ export interface ImportResult {
  * Returns null if the user cancelled the picker.
  */
 export async function importAudioFilesAsync(database: SQLiteDatabase): Promise<ImportResult | null> {
-  const pickResult = await File.pickFileAsync({ multipleFiles: true, mimeTypes: ['audio/*'] });
-  if (pickResult.canceled) return null;
+  const pickedFiles = await pickFilesAsync({ mimeTypes: ['audio/*'], isMultiple: true });
+  if (!pickedFiles) return null;
+  try {
+    return await importPickedFilesAsync(database, pickedFiles);
+  } finally {
+    releasePickedFiles(pickedFiles);
+  }
+}
+
+/** Imports files already picked (copied to the cache by the picker). */
+async function importPickedFilesAsync(database: SQLiteDatabase, pickedFiles: PickedFile[]): Promise<ImportResult> {
 
   const nowMs = Date.now();
   const importResult: ImportResult = { importedCount: 0, failedFiles: [] };
 
-  for (const sourceFile of pickResult.result) {
-    const capturedAt = getOriginalTimestamp(sourceFile, nowMs);
+  for (const pickedFile of pickedFiles) {
+    const { file: sourceFile, name: fileName } = pickedFile;
+    const capturedAt = getOriginalTimestamp(pickedFile, nowMs);
     const fragmentId = createId(capturedAt);
     try {
-      const extension = getAudioFileExtension(sourceFile.name, sourceFile.type);
+      const extension = getAudioFileExtension(fileName, pickedFile.mimeType);
       const audioPath = await copyAudioIntoFragmentAsync(sourceFile, fragmentId, extension);
 
       const probeResult = await probeAudioFileAsync(getAudioFileUri(audioPath));
       if (!probeResult.isPlayable) {
-        console.warn(`[import] ${sourceFile.name} can't be decoded: ${probeResult.errorMessage}`);
+        console.warn(`[import] ${fileName} can't be decoded: ${probeResult.errorMessage}`);
         deleteFragmentFiles(fragmentId);
-        importResult.failedFiles.push({ fileName: sourceFile.name, reason: 'this phone can’t play this audio format' });
+        importResult.failedFiles.push({ fileName, reason: 'this phone can’t play this audio format' });
         continue;
       }
 
@@ -64,7 +74,7 @@ export async function importAudioFilesAsync(database: SQLiteDatabase): Promise<I
       const fragment = buildNewFragment(
         {
           kind: 'audio',
-          title: metadata?.title ?? getTitleFromFileName(sourceFile.name),
+          title: metadata?.title ?? getTitleFromFileName(fileName),
           audioPath,
           durationMs: probeResult.durationMs,
           isImported: true,
@@ -92,24 +102,19 @@ export async function importAudioFilesAsync(database: SQLiteDatabase): Promise<I
       await insertFragmentAsync(database, fragment);
       importResult.importedCount += 1;
     } catch (caughtError) {
-      console.warn(`[import] ${sourceFile.name} failed:`, caughtError);
+      console.warn(`[import] ${fileName} failed:`, caughtError);
       deleteFragmentFiles(fragmentId);
-      importResult.failedFiles.push({ fileName: sourceFile.name, reason: 'the file couldn’t be read' });
+      importResult.failedFiles.push({ fileName, reason: 'the file couldn’t be read' });
     }
   }
   return importResult;
 }
 
 /**
- * Best guess of when a file was recorded: creation time, else modification time,
+ * Best guess of when a file was recorded: the provider's last-modified time
+ * (the picker's cached copy is brand new, so its own dates mean nothing),
  * normalised (seconds vs ms, implausible or future dates) by normalizeFileTimestamp.
  */
-function getOriginalTimestamp(sourceFile: File, nowMs: number): number {
-  try {
-    const fileInfo = sourceFile.info();
-    return normalizeFileTimestamp(fileInfo.creationTime ?? fileInfo.modificationTime, nowMs);
-  } catch {
-    // Some providers (e.g. cloud documents) can't report file info.
-    return nowMs;
-  }
+function getOriginalTimestamp(pickedFile: PickedFile, nowMs: number): number {
+  return normalizeFileTimestamp(pickedFile.lastModifiedAt, nowMs);
 }
